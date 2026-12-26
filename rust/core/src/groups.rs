@@ -65,3 +65,79 @@ pub fn labels(roots: &[String]) -> Vec<String> {
 pub fn worst(marks: &[Mark]) -> Option<Mark> {
     [Mark::Failed, Mark::Asked, Mark::Done].into_iter().find(|m| marks.contains(m))
 }
+
+/// Una fila visible de la barra, a lo largo de ella. `tab`: None en la cabecera de un grupo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub start: f64,
+    pub end: f64,
+    pub tab: Option<usize>,
+    pub group: Option<String>,
+}
+/// Dónde cae una pestaña arrastrada.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Target {
+    /// En ese sitio, contado sin ella, y en ese grupo. `line`: dónde se dibuja la marca.
+    Between { to: usize, group: Option<String>, line: f64 },
+    /// Sobre otra pestaña: las dos quedan juntas en un grupo.
+    Onto(usize),
+    /// Sobre la cabecera de un grupo.
+    Into(String),
+}
+/// La fila bajo `p` y la parte de ella, de 0 a 1. Los huecos cuentan para la de antes.
+fn under(rows: &[Row], p: f64) -> Option<(usize, f64)> {
+    let i = rows.iter().rposition(|r| r.start <= p).unwrap_or(0);
+    let r = rows.get(i)?;
+    Some((i, ((p - r.start) / (r.end - r.start).max(1.0)).clamp(0.0, 1.0)))
+}
+/// Lo que pasaría al soltar en `p` la pestaña `from`. None: nada. `fixed`: los grupos los decide el repositorio y solo se ordena.
+pub fn drop_target(s: &[Slot], rows: &[Row], from: usize, p: f64, fixed: bool) -> Option<Target> {
+    let own = s.get(from)?.group.clone();
+    let (i, part) = under(rows, p)?;
+    let row = &rows[i];
+    let first = |g: &Option<String>| s.iter().position(|s| s.group == *g).unwrap_or(s.len());
+    let below = p >= rows.last()?.end;
+    let (at, group) = if below && !(fixed && own.is_some() && own == row.group) {
+        (s.len(), None)
+    } else {
+        match row.tab {
+            Some(t) if t == from => return None,
+            Some(t) if !fixed && (0.25..=0.75).contains(&part) && (row.group.is_none() || row.group != own) => return Some(Target::Onto(t)),
+            Some(t) => (t + (part >= 0.5) as usize, row.group.clone()),
+            None if part < 0.25 => {
+                // El borde de arriba es el final de lo que hay antes.
+                let before = i.checked_sub(1).map(|i| &rows[i]);
+                let group = before.map_or(None, |b| if b.tab.is_some() { b.group.clone() } else { row.group.clone() });
+                (first(&row.group), group)
+            }
+            None if part <= 0.75 && !fixed && row.group != own => return row.group.clone().map(Target::Into),
+            None => (first(&row.group), row.group.clone()),
+        }
+    };
+    if fixed && group != own {
+        return None;
+    }
+    let to = at - (from < at) as usize;
+    let order = drop_at(s, from, to, group.as_deref());
+    if group == own && order.iter().copied().eq(0..order.len()) {
+        return None;
+    }
+    // La marca va donde quedará de verdad: las fijadas y las sueltas tienen su sitio.
+    let now = order.iter().position(|x| *x == from)?;
+    let near = |n: Option<usize>| rows.iter().find(|r| r.group == group && r.tab.is_some() && r.tab == n.and_then(|n| order.get(n).copied()));
+    let line = near(Some(now + 1)).map(|r| r.start)
+        .or_else(|| near(now.checked_sub(1)).map(|r| r.end))
+        .or_else(|| rows.iter().find(|r| r.tab.is_none() && r.group == group).map(|r| r.end))
+        .unwrap_or(rows[0].start);
+    Some(Target::Between { to, group, line })
+}
+/// Sitio de un grupo arrastrado entre los demás, y dónde se dibuja la marca. None: donde está.
+pub fn group_target(rows: &[Row], group: &str, p: f64) -> Option<(usize, f64)> {
+    let heads: Vec<&Row> = rows.iter().filter(|r| r.tab.is_none()).collect();
+    let end = rows.last()?.end;
+    let own = heads.iter().position(|r| r.group.as_deref() == Some(group))?;
+    let blocks: Vec<(f64, f64)> = heads.iter().enumerate().map(|(i, r)| (r.start, heads.get(i + 1).map_or(end, |n| n.start))).collect();
+    let to = blocks.iter().enumerate().filter(|(i, b)| *i != own && (b.0 + b.1) / 2.0 < p).count();
+    let line = blocks.iter().enumerate().filter(|(i, _)| *i != own).nth(to).map_or(end, |(_, b)| b.0);
+    (to != own).then_some((to, line))
+}

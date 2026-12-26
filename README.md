@@ -96,14 +96,14 @@ La barra va arriba, a la izquierda o a la derecha: Visualización ▸ Pestañas,
 
 - **Nombre:** doble clic en la pestaña. Intro guarda, Escape cancela y vacío recupera el título automático.
 - **Color y fijar:** clic derecho en la pestaña, o el menú Ventana. Los ocho colores salen del tema.
-- **Orden:** arrastrando. Las fijadas van siempre primero; dentro de un grupo, las primeras del grupo.
+- **Orden:** arrastrando; una línea marca dónde caerá al soltar. Las fijadas van siempre primero; dentro de un grupo, las primeras del grupo.
 - **Rama:** en vertical, cada pestaña enseña debajo la rama de Git en la que está su panel activo (o el principio del hash, sin rama) y, fuera de un repositorio, su carpeta. Con la barra arriba, al dejar el ratón encima. Se actualiza al cambiar de carpeta, al acabar un comando y cada tres segundos.
 
 #### Grupos
 
 Hay dos formas de agrupar, y `tab-groups = manual | repository` dice cuál se usa. También se cambia en Visualización ▸ Pestañas (en Linux, en el menú de la ventana), que lo guarda en la configuración.
 
-- **A mano** (`manual`): clic derecho en una pestaña ▸ «Mover a grupo», o arrastrarla dentro o fuera de uno. Doble clic en la cabecera la renombra; con el nombre de otro grupo, se unen. Una pestaña nueva nace en el grupo de la actual.
+- **A mano** (`manual`): suelta una pestaña en el centro de otra y quedan juntas en un grupo, con el nombre listo para escribir; si la otra ya tenía grupo, entra en él. También sobre su cabecera, o con clic derecho ▸ «Mover a grupo». Para sacarla, suéltala debajo de todas. Doble clic en la cabecera la renombra; con el nombre de otro grupo, se unen. Una pestaña nueva nace en el grupo de la actual.
 - **Por repositorio** (`repository`): cada una va sola al grupo de su repositorio y cambia de grupo al hacer `cd`. Los worktrees van con su repositorio; los submódulos, aparte. Las que no están en ninguno quedan sueltas. Los grupos hechos a mano se conservan para cuando vuelvas a ese modo.
 
 Un clic en la cabecera pliega el grupo: queda el número de pestañas y la [marca](#avisos) más importante de las que esconde. La elegida se ve siempre. Arrastrar la cabecera mueve el grupo entero, y con clic derecho se deshace o se cierran todas sus pestañas.
@@ -231,13 +231,13 @@ El panel Git ejecuta el `git` instalado en una cola aparte, sin pasar por un she
 Tools/test.sh
 ```
 
-Primero pasa las 262 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 95 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 263 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 95 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 490 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos) y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 495 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos) y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Última medición de referencia (M3 Pro): `seq 1 400000` en 0,5 s. Preparar un fotograma de 100×60 con 10 tarjetas cuesta 0,026 ms de CPU con líneas cortas, como las de `seq`, y de 0,045 a 0,050 ms con líneas largas, como las de `ls -l`. No se ha comparado con Ghostty.
 
@@ -347,9 +347,9 @@ Tools/test-linux.sh
 
 Necesita Podman. La primera vez crea una imagen a partir de `rust:slim` con paquetes de Debian ([linux/Containerfile](linux/Containerfile)). Ejecuta tres grupos y guarda capturas en `build/pruebas-linux`:
 
-- **Motor:** 273 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
-- **App por dentro:** 619 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), divisiones y panel Git, con repositorios temporales y un `gh` simulado.
-- **Teclado y ratón:** 129 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
+- **Motor:** 274 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
+- **App por dentro:** 625 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), divisiones y panel Git, con repositorios temporales y un `gh` simulado.
+- **Teclado y ratón:** 131 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
 
 Para construir el paquete Nix en un contenedor y pasar los dos últimos grupos con el resultado (capturas en `build/pruebas-nix`):
 

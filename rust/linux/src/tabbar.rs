@@ -1,6 +1,7 @@
 //! La barra de pestañas, arriba o en vertical.
 use crate::ui;
 use crate::window::{Group, Tab, Window};
+use antterm_core::groups::{drop_target, group_target, Row, Target};
 use antterm_core::notify::Mark;
 use antterm_core::TabColor;
 use gtk::{gdk, gio, glib, prelude::*};
@@ -22,6 +23,8 @@ pub struct TabBar {
     pressed: RefCell<Option<What>>,
     /// El gesto actual ya movió algo: no es un clic.
     moved: Cell<bool>,
+    /// Último punto del arrastre, a lo largo de la lista.
+    drop: RefCell<Option<(What, f64)>>,
     /// A mitad de un arrastre.
     busy: Cell<bool>,
 }
@@ -39,6 +42,11 @@ impl PartialEq for What {
             _ => false,
         }
     }
+}
+/// Dónde cae lo que se arrastra. En un grupo entero, su sitio y dónde va la marca.
+enum Landing {
+    Tab(Target),
+    Group(usize, f64),
 }
 struct Header {
     key: String,
@@ -66,7 +74,7 @@ impl TabBar {
         list.update_property(&[gtk::accessible::Property::Label("Pestañas")]);
         let root = gtk::ScrolledWindow::builder().child(&list).build();
         let b = Rc::new(TabBar {
-            root, list, items: RefCell::default(), window, vertical: Cell::new(false), renaming: RefCell::default(), headers: RefCell::default(), dragging: RefCell::default(), held: RefCell::default(), pressed: RefCell::default(), moved: Cell::default(), busy: Cell::default(),
+            root, list, items: RefCell::default(), window, vertical: Cell::new(false), renaming: RefCell::default(), headers: RefCell::default(), dragging: RefCell::default(), held: RefCell::default(), pressed: RefCell::default(), moved: Cell::default(), drop: RefCell::default(), busy: Cell::default(),
         });
         let click = gtk::GestureClick::builder().button(0).build();
         let me = Rc::downgrade(&b);
@@ -104,6 +112,12 @@ impl TabBar {
                 Some(What::Tab(t)) => t.upgrade().iter().for_each(|t| b.drag(t, x + dx, y + dy)),
                 Some(What::Group(k)) => b.drag_group(&k, x + dx, y + dy),
                 None => {}
+            }
+        });
+        let me = Rc::downgrade(&b);
+        drag.connect_cancel(move |_, _| {
+            if let Some(b) = me.upgrade() {
+                b.drop.take();
             }
         });
         let me = Rc::downgrade(&b);
@@ -145,12 +159,22 @@ impl TabBar {
         self.held.borrow().as_ref().is_some_and(|h| is(h, t))
     }
     pub fn drag_ended(&self) {
+        // El destino, con la barra como se ve: al soltar puede esconderse la que se elegía antes.
+        let end = self.drop.take().and_then(|(what, p)| Some((self.target(&what, p)?, what)));
+        self.clear_marks();
         let held = self.held.take().and_then(|t| t.upgrade());
-        if held.zip(self.window.upgrade()).is_some_and(|(t, w)| w.is_tucked(&t)) {
+        let dragged = self.busy.replace(false);
+        let Some(w) = self.window.upgrade() else { return };
+        if held.is_some_and(|t| w.is_tucked(&t)) {
             self.reload()
         }
-        if self.busy.replace(false) {
-            self.window.upgrade().iter().for_each(|w| w.regroup_if_needed())
+        match end {
+            Some((Landing::Tab(to), What::Tab(t))) => t.upgrade().iter().for_each(|t| w.drop_on(t, &to)),
+            Some((Landing::Group(to, _), What::Group(k))) => w.move_group(&k, to),
+            _ => {}
+        }
+        if dragged {
+            w.regroup_if_needed()
         }
     }
 
@@ -365,41 +389,80 @@ impl TabBar {
         let (a, n) = if self.vertical.get() { (b.y(), b.height()) } else { (b.x(), b.width()) };
         (n > 0.0).then_some((a as f64, (a + n) as f64))
     }
-    fn headers_at(&self) -> Option<Vec<(String, (f64, f64))>> {
-        self.headers.borrow().iter().map(|h| Some((h.key.clone(), self.extent(&h.root)?))).collect()
+    /// Lo que se ve, en orden. None mientras no se haya colocado.
+    fn rows(&self) -> Option<Vec<Row>> {
+        let mut rows = Vec::new();
+        for (n, i) in self.items.borrow().iter().enumerate().filter(|(_, i)| i.root.is_visible()) {
+            let (start, end) = self.extent(&i.root)?;
+            rows.push(Row { start, end, tab: Some(n), group: i.tab.upgrade().and_then(|t| t.key.borrow().clone()) })
+        }
+        for h in self.headers.borrow().iter() {
+            let (start, end) = self.extent(&h.root)?;
+            rows.push(Row { start, end, tab: None, group: Some(h.key.clone()) })
+        }
+        rows.sort_by(|a, b| a.start.total_cmp(&b.start));
+        Some(rows)
     }
-    /// Donde acaba la última pestaña.
-    fn end(&self) -> f64 {
-        let (items, headers) = (self.items.borrow(), self.headers.borrow());
-        items.iter().map(|i| &i.root).chain(headers.iter().map(|h| &h.root)).filter(|w| w.is_visible()).filter_map(|w| self.extent(w)).map(|e| e.1).fold(0.0, f64::max)
+    fn target(&self, what: &What, p: f64) -> Option<Landing> {
+        let (w, rows) = (self.window.upgrade()?, self.rows()?);
+        match what {
+            What::Tab(t) => {
+                let from = self.items.borrow().iter().position(|i| i.tab.ptr_eq(t))?;
+                drop_target(&w.slots(), &rows, from, p, w.by_repository.get()).map(Landing::Tab)
+            }
+            What::Group(k) => group_target(&rows, k, p).map(|(to, line)| Landing::Group(to, line)),
+        }
+    }
+    fn each_row(&self, mut f: impl FnMut(&gtk::Box)) {
+        self.items.borrow().iter().for_each(|i| f(&i.root));
+        self.headers.borrow().iter().for_each(|h| f(&h.root))
+    }
+    fn clear_marks(&self) {
+        self.each_row(|r| ["drop-onto", "drop-before", "drop-after", "dragged"].iter().for_each(|c| r.remove_css_class(c)))
+    }
+    /// Mientras se arrastra nada cambia de sitio: solo se marca dónde caería.
+    fn drag_to(&self, what: What, x: f64, y: f64) {
+        let p = if self.vertical.get() { y } else { x };
+        self.clear_marks();
+        let end = self.target(&what, p);
+        {
+            let (items, headers) = (self.items.borrow(), self.headers.borrow());
+            let root = |w: &What| match w {
+                What::Tab(t) => items.iter().find(|i| i.tab.ptr_eq(t)).map(|i| i.root.clone()),
+                What::Group(k) => headers.iter().find(|h| h.key == *k).map(|h| h.root.clone()),
+            };
+            root(&what).iter().for_each(|r| r.add_css_class("dragged"));
+            let line = match &end {
+                Some(Landing::Tab(Target::Onto(n))) => {
+                    items[*n].root.add_css_class("drop-onto");
+                    None
+                }
+                Some(Landing::Tab(Target::Into(k))) => {
+                    root(&What::Group(k.clone())).iter().for_each(|r| r.add_css_class("drop-onto"));
+                    None
+                }
+                Some(Landing::Tab(Target::Between { line, .. }) | Landing::Group(_, line)) => Some(*line),
+                None => None,
+            };
+            if let Some(line) = line {
+                let rows: Vec<_> = items.iter().map(|i| &i.root).chain(headers.iter().map(|h| &h.root)).filter(|r| r.is_visible()).filter_map(|r| Some((r, self.extent(r)?))).collect();
+                let before = rows.iter().find(|r| r.1 .0 == line).map(|r| (r.0, "drop-before"));
+                before.or_else(|| rows.iter().find(|r| r.1 .1 == line).map(|r| (r.0, "drop-after"))).iter().for_each(|(r, c)| r.add_css_class(c))
+            }
+        }
+        self.drop.replace(Some((what, p)));
+    }
+    /// Si se ve una marca de destino. Para las pruebas.
+    pub fn shows(&self, class: &str) -> bool {
+        let mut any = false;
+        self.each_row(|r| any |= r.has_css_class(class));
+        any
     }
     pub fn drag(&self, t: &Rc<Tab>, x: f64, y: f64) {
-        let p = if self.vertical.get() { y } else { x };
-        // Recién rehecha la barra aún no tiene medidas: se espera al movimiento siguiente.
-        let Some(headers) = self.headers_at() else { return };
-        let mut to = 0;
-        for i in self.items.borrow().iter().filter(|i| !is(&i.tab, t)) {
-            // Las plegadas cuentan donde está su cabecera.
-            let key = i.tab.upgrade().and_then(|t| t.key.borrow().clone());
-            let at = if i.root.is_visible() { self.extent(&i.root) } else { headers.iter().find(|h| Some(&h.0) == key.as_ref()).map(|h| h.1) };
-            let Some((a, b)) = at else { return };
-            to += ((a + b) / 2.0 < p) as usize
-        }
-        // Fuera de los grupos: por debajo de todos, o por encima de la mitad de la primera cabecera.
-        let over = |(n, (_, e)): &(usize, &(String, (f64, f64)))| p >= if *n == 0 { (e.0 + e.1) / 2.0 } else { e.0 };
-        let group = headers.iter().enumerate().filter(over).last().filter(|_| p < self.end()).map(|(_, h)| h.0.clone());
-        if let Some(w) = self.window.upgrade() {
-            w.drop_tab(t, to, group.as_deref())
-        }
+        self.drag_to(What::Tab(Rc::downgrade(t)), x, y)
     }
     pub fn drag_group(&self, key: &str, x: f64, y: f64) {
-        let p = if self.vertical.get() { y } else { x };
-        let Some(headers) = self.headers_at() else { return };
-        let ends = headers.iter().skip(1).map(|h| h.1 .0).chain([self.end()]);
-        let to = headers.iter().zip(ends).filter(|(h, end)| h.0 != key && (h.1 .0 + end) / 2.0 < p).count();
-        if let Some(w) = self.window.upgrade() {
-            w.move_group(key, to)
-        }
+        self.drag_to(What::Group(key.into()), x, y)
     }
     pub fn clicked_group(&self, key: &str, clicks: i32) {
         // El segundo clic deshace el plegado del primero.
@@ -477,7 +540,7 @@ impl TabBar {
                 let (Some(w), Some(t)) = (w.upgrade(), tab.upgrade()) else { return };
                 match name {
                     "rename" => later(&w, move |w| w.bar.begin_rename(&t)),
-                    "newgroup" => later(&w, move |w| w.new_group(&t)),
+                    "newgroup" => later(&w, move |w| w.new_group(&t, None)),
                     "group" => w.set_group(&t, v.and_then(|v| v.str())),
                     "ungroup" => w.set_group(&t, None),
                     "pin" => w.set_pinned(&t, !t.pinned.get()),

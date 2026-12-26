@@ -1173,9 +1173,21 @@ final class SmokeTest {
         // Ratón
         let mid = { (n: String) in self.middle(self.tab(n)) }
         _ = drag(from: mid("c"), to: NSPoint(x: 20, y: mid("a").y + 5)); check("arrastrar a un grupo la mete", tab("c").group == "api" && names(win) == ["x", "b", "a", "c"])
-        _ = drag(from: mid("c"), to: NSPoint(x: 20, y: mid("x").y + 5)); check("y fuera la saca", tab("c").group == nil && names(win) == ["x", "c", "b", "a"])
+        _ = drag(from: mid("c"), to: NSPoint(x: 20, y: mid("x").y + 16)); check("y fuera la saca", tab("c").group == nil && names(win) == ["x", "c", "b", "a"])
         _ = drag(from: mid("a"), to: NSPoint(x: 20, y: 1)); check("también por encima de todo", tab("a").group == nil && names(win).first == "a")
         win.setGroup(tab("a"), "api"); win.setGroup(tab("c"), "web"); check("dos grupos", win.groups.map(\.key) == ["api", "web"])
+        // Soltar en el centro de otra: grupo nuevo con las dos, y nada cambia hasta soltar
+        win.setGroup(tab("c"), nil); win.select(tab("c")); let still = names(win)
+        let hold = drag(from: mid("c"), to: mid("x"), drop: false); let over = win.bar.markerFrame
+        check("sobre otra se resalta y nada se mueve", names(win) == still && tab("c").group == nil && over.height > 30); barShot("arrastre-agrupar")
+        _ = barMouse(.leftMouseDragged, NSPoint(x: 20, y: mid("x").y - 18), to: hold); check("entre dos, una línea", win.bar.markerFrame.height == 2); barShot("arrastre-ordenar")
+        _ = barMouse(.leftMouseDragged, mid("x"), to: hold); _ = barMouse(.leftMouseUp, mid("x"), to: hold)
+        check("al soltar, grupo con las dos y el nombre listo", tab("x").group == "Grupo" && tab("c").group == "Grupo" && win.bar.renamingGroup == "Grupo" && field() != nil && win.bar.markerFrame == .zero)
+        write("juntas"); key("\r", 36); check("que se escribe sin más", win.groups.last?.key == "juntas" && win.groups.last?.count == 2)
+        // Sobre la cabecera de uno plegado
+        win.select(tab("x")); win.toggleFold("api"); let into = win.bar.frame(ofGroup: "api"); _ = drag(from: mid("x"), to: NSPoint(x: 20, y: into.midY))
+        check("sobre la cabecera, entra", tab("x").group == "api" && win.isFolded("api")); win.toggleFold("api")
+        win.setGroup(tab("x"), nil); win.setGroup(tab("c"), "web")
         let web = win.bar.frame(ofGroup: "web"), api = win.bar.frame(ofGroup: "api")
         _ = drag(from: NSPoint(x: web.midX, y: web.midY), to: NSPoint(x: 20, y: api.midY)); check("arrastrar la cabecera mueve el grupo", win.groups.map(\.key) == ["web", "api"] && !win.groups[0].folded)
         win.select(tab("x")); win.setColor(tab("a"), TabColor("green")); barShot("grupos-a-mano")

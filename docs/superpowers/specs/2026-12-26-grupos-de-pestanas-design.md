@@ -33,7 +33,7 @@ También en el menú Visualización ▸ Pestañas, que la escribe en la configur
 
 **A mano**
 - Clic derecho en la pestaña ▸ «Mover a grupo» ▸ uno existente, «Nuevo grupo…» o «Sacar del grupo». «Nuevo grupo…» lo crea y deja el nombre listo para escribir.
-- Arrastrar una pestaña a un grupo la mete en él; fuera, la saca. Arrastrar la cabecera mueve el grupo entero.
+- Soltar una pestaña en el centro de otra las agrupa, con el nombre listo para escribir, o la mete en el grupo de la otra; en un borde, solo ordena. Nada se mueve hasta soltar: se resalta la de destino o se dibuja una línea. Fuera de los grupos, la saca. Arrastrar la cabecera mueve el grupo entero.
 - Clic derecho en la cabecera: renombrar, deshacer el grupo (las pestañas quedan sueltas) y cerrar sus pestañas, con las confirmaciones de siempre. Doble clic en la cabecera también renombra.
 - Ponerle a un grupo el nombre de otro los une. El nombre se limpia como el de las pestañas; vacío, se queda el anterior.
 - Una pestaña nueva nace en el grupo de la actual.

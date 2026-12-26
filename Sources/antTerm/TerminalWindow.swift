@@ -140,7 +140,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     /// Plegados, por modo: los del otro esperan a que se vuelva a él.
     private var folded: [Bool: Set<String>] = [:]
-    private var slots: [Groups.Slot] { tabs.map { Groups.Slot(pinned: $0.pinned, group: $0.key) } }
+    var slots: [Groups.Slot] { tabs.map { Groups.Slot(pinned: $0.pinned, group: $0.key) } }
     private func wantedKey(_ t: TerminalTab) -> String? { byRepository ? t.place?.root : t.group }
     private func reorder(_ order: [Int]) { let old = tabs; tabs = order.map { old[$0] } }
     /// Coloca cada pestaña en su grupo.
@@ -182,11 +182,12 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         reorder(order); regroup(); changed()
     }
     /// Uno nuevo con esa pestaña, con el nombre listo para escribir.
-    func newGroup(_ t: TerminalTab) {
+    func newGroup(_ t: TerminalTab, adding other: TerminalTab? = nil) {
         guard !byRepository, tabs.contains(where: { $0 === t }) else { return }
         let taken = Set(tabs.compactMap(\.group))
         let name = (1...).lazy.map { $0 == 1 ? "Grupo" : "Grupo \($0)" }.first { !taken.contains($0) }!
         setGroup(t, name)
+        if let other { setGroup(other, name) }
         bar.beginRename(group: name)
     }
     /// Con el nombre de otro, se unen.
@@ -216,6 +217,16 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         if !byRepository { t.group = group }
         t.key = group
         reorder(order); forgetFolded(); changed()
+    }
+    func drop(_ t: TerminalTab, on target: Groups.Target) {
+        switch target {
+        case .between(let to, let group, _): drop(t, at: to, in: group)
+        case .into(let key): setGroup(t, key)
+        case .onto(let n):
+            let o = tabs[n]
+            guard let g = o.group else { return newGroup(o, adding: t) }
+            drop(t, at: tabs.filter { $0 !== t }.firstIndex { $0 === o }! + 1, in: g)
+        }
     }
     func closeGroup(_ key: String) {
         let own = tabs.filter { $0.key == key }, busy = own.flatMap(\.busyPanes).first { $0.config.confirmClose }, pinned = own.contains(where: \.pinned)

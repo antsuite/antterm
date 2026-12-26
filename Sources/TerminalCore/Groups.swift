@@ -28,6 +28,32 @@ public enum Groups {
     public static func drop(_ s: [Slot], from: Int, to: Int, group: String?) -> [Int] { call(s, ant_groups_drop) { $0.int(from); $0.int(to); $0.opt(group) } }
     /// Lleva un grupo entero a su sitio entre los demás.
     public static func move(_ s: [Slot], group: String, to: Int) -> [Int] { call(s, ant_groups_move) { $0.str(group); $0.int(to) } }
+    /// Una fila visible de la barra, a lo largo de ella. Sin `tab`, la cabecera de un grupo.
+    public struct Row {
+        public var start: Double, end: Double, tab: Int?, group: String?
+        public init(start: Double, end: Double, tab: Int?, group: String?) { self.start = start; self.end = end; self.tab = tab; self.group = group }
+    }
+    /// Dónde cae una pestaña arrastrada. `line`: dónde se dibuja la marca.
+    public enum Target: Equatable { case between(to: Int, group: String?, line: Double), onto(Int), into(String) }
+    private static func put(_ rows: [Row], _ w: inout Writer) { w.list(rows) { $0.real($1.start); $0.real($1.end); $0.int($1.tab ?? -1); $0.opt($1.group) } }
+    /// Lo que pasaría al soltar en `at`. nil: nada. `fixed`: los grupos los decide el repositorio.
+    public static func target(_ s: [Slot], _ rows: [Row], from: Int, at: Double, fixed: Bool) -> Target? {
+        var w = Writer()
+        w.list(s) { $0.bool($1.pinned); $0.opt($1.group) }; put(rows, &w); w.int(from); w.real(at); w.bool(fixed)
+        var r = Reader(w.data.withUnsafeBufferPointer { ant_groups_target($0.baseAddress, $0.count) })
+        switch r.int() {
+        case 1: return .between(to: r.int(), group: r.text(), line: r.real())
+        case 2: return .onto(r.int())
+        case 3: return .into(r.str())
+        default: return nil
+        }
+    }
+    /// Lo mismo con un grupo entero: su sitio entre los demás.
+    public static func target(_ rows: [Row], group: String, at: Double) -> (to: Int, line: Double)? {
+        var w = Writer(); put(rows, &w); w.str(group); w.real(at)
+        var r = Reader(w.data.withUnsafeBufferPointer { ant_groups_group_target($0.baseAddress, $0.count) })
+        return r.opt { ($0.int(), $0.real()) }
+    }
     /// El nombre de cada repositorio.
     public static func labels(_ roots: [String]) -> [String] {
         var w = Writer(); w.strings(roots)

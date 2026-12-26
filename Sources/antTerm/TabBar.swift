@@ -104,6 +104,9 @@ final class TabBar: NSView, NSTextFieldDelegate {
     var isRenaming: Bool { renaming != nil || renamingGroup != nil }
     /// A mitad de un gesto no se cambia el orden por debajo.
     private(set) var isDragging = false
+    /// Último punto del arrastre, a lo largo de la lista.
+    private var dropPoint: Double?
+    private let marker = NSView()
     private var field: NSTextField?
     /// La que estaba elegida al pulsar: sigue a la vista hasta soltar, para que nada se mueva bajo el puntero.
     private(set) weak var held: TerminalTab?
@@ -115,6 +118,7 @@ final class TabBar: NSView, NSTextFieldDelegate {
         clipsToBounds = true
         heading.font = .systemFont(ofSize: 10, weight: .semibold); heading.textColor = .secondaryLabelColor
         line.wantsLayer = true
+        marker.wantsLayer = true; marker.isHidden = true
         addSubview(list)
         [heading, line, add].forEach(list.addSubview)
         setAccessibilityElement(true); setAccessibilityRole(.tabGroup); setAccessibilityLabel("Pestañas")
@@ -147,7 +151,7 @@ final class TabBar: NSView, NSTextFieldDelegate {
         // Si se va lo que se arrastraba, puede que no llegue el final del gesto.
         if let p = pressed, !(items as [Draggable] + headers).contains(where: { $0 === p }) {
             pressed = nil; held = nil
-            if isDragging { isDragging = false; DispatchQueue.main.async { [weak self] in self?.owner?.regroupIfNeeded() } }
+            if isDragging { isDragging = false; clearDrag(); DispatchQueue.main.async { [weak self] in self?.owner?.regroupIfNeeded() } }
         }
         old.filter { o in !items.contains { $0 === o } }.forEach { $0.removeFromSuperview() }
         oldHeaders.filter { o in !headers.contains { $0 === o } }.forEach { $0.removeFromSuperview() }
@@ -187,7 +191,6 @@ final class TabBar: NSView, NSTextFieldDelegate {
             at += vertical ? Self.header : wide
             items.filter { $0.tab?.key == h.key }.forEach(place)
         }
-        end = at
         if vertical {
             add.imagePosition = .imageLeading; add.alignment = .left
             add.frame = NSRect(x: 10, y: at, width: max(0, bounds.width - 16), height: Self.row); at += Self.row + 4
@@ -199,8 +202,6 @@ final class TabBar: NSView, NSTextFieldDelegate {
         placeField()
         scroll(to: offset)
     }
-    /// Donde acaba la última pestaña.
-    private var end: CGFloat = 0
     private func scroll(to o: CGFloat) {
         offset = min(max(0, o), max(0, length - (vertical ? bounds.height : bounds.width)))
         list.frame = vertical ? NSRect(x: 0, y: -offset, width: bounds.width, height: max(length, bounds.height)) : NSRect(x: -offset, y: 0, width: max(length, bounds.width), height: bounds.height)
@@ -231,32 +232,45 @@ final class TabBar: NSView, NSTextFieldDelegate {
 
     // MARK: Ratón
 
-    private func along(_ p: NSPoint) -> CGFloat { vertical ? p.y : p.x }
-    private func middle(_ f: NSRect) -> CGFloat { vertical ? f.midY : f.midX }
-    private func start(_ f: NSRect) -> CGFloat { vertical ? f.minY : f.minX }
-    fileprivate func drag(_ i: TabItem, to e: NSEvent) {
-        guard let t = i.tab, let owner else { return }
-        isDragging = true
+    private func span(_ f: NSRect) -> (Double, Double) { vertical ? (f.minY, f.maxY) : (f.minX, f.maxX) }
+    private var rows: [Groups.Row] {
         layoutSubtreeIfNeeded()
-        let p = along(list.convert(e.locationInWindow, from: nil))
-        // Las plegadas cuentan donde está su cabecera.
-        let before = items.filter { o in
-            guard o !== i else { return false }
-            return (o.isHidden ? headers.first { $0.key == o.tab?.key }.map { middle($0.frame) } : middle(o.frame)).map { $0 < p } == true
-        }.count
-        // Fuera de los grupos: por debajo de todos, o por encima de la mitad de la primera cabecera.
-        var group: String?
-        if p < end { for (n, h) in headers.enumerated() where (n == 0 ? middle(h.frame) : start(h.frame)) <= p { group = h.key } }
-        owner.drop(t, at: before, in: group)
+        let tabs = items.enumerated().filter { !$1.isHidden }.map { n, i in Groups.Row(start: span(i.frame).0, end: span(i.frame).1, tab: n, group: i.tab?.key) }
+        return (tabs + headers.map { Groups.Row(start: span($0.frame).0, end: span($0.frame).1, tab: nil, group: $0.key) }).sorted { $0.start < $1.start }
     }
-    fileprivate func drag(_ h: GroupHeader, to e: NSEvent) {
-        isDragging = true
-        layoutSubtreeIfNeeded()
-        let p = along(list.convert(e.locationInWindow, from: nil))
-        let ends = headers.dropFirst().map { start($0.frame) } + [end]
-        let before = zip(headers, ends).filter { $0.0 !== h && (start($0.0.frame) + $0.1) / 2 < p }.count
-        owner?.moveGroup(h.key, to: before)
+    private func target(_ v: TabItem, _ p: Double) -> Groups.Target? {
+        guard let owner, let from = items.firstIndex(where: { $0 === v }) else { return nil }
+        return Groups.target(owner.slots, rows, from: from, at: p, fixed: owner.byRepository)
     }
+    /// Mientras se arrastra nada cambia de sitio: solo se marca dónde caería.
+    fileprivate func drag(_ v: Draggable, to e: NSEvent) {
+        let q = list.convert(e.locationInWindow, from: nil), p = vertical ? q.y : q.x
+        isDragging = true; dropPoint = p; v.alphaValue = 0.5
+        var line: Double?, over: NSView?
+        if let i = v as? TabItem {
+            switch target(i, p) {
+            case .between(_, _, let l): line = l
+            case .onto(let n): over = items[n]
+            case .into(let k): over = headers.first { $0.key == k }
+            case nil: break
+            }
+        } else if let h = v as? GroupHeader { line = Groups.target(rows, group: h.key, at: p)?.line }
+        marker.isHidden = line == nil && over == nil
+        let accent = NSColor.controlAccentColor
+        if let over {
+            marker.frame = over.frame.insetBy(dx: vertical ? 5 : 1, dy: 1.5)
+            marker.layer?.cornerRadius = 6; marker.layer?.borderWidth = 2; marker.layer?.borderColor = accent.cgColor
+            marker.layer?.backgroundColor = accent.withAlphaComponent(0.25).cgColor
+        } else if let line {
+            let l = max(0, line - 1)
+            marker.frame = vertical ? NSRect(x: 8, y: l, width: max(0, bounds.width - 16), height: 2) : NSRect(x: l, y: 3, width: 2, height: Self.row - 6)
+            marker.layer?.cornerRadius = 1; marker.layer?.borderWidth = 0; marker.layer?.backgroundColor = accent.cgColor
+        }
+        list.addSubview(marker) // encima de todo
+    }
+    /// La marca del destino, para las pruebas: vacía si soltar no haría nada.
+    var markerFrame: NSRect { marker.isHidden ? .zero : marker.frame }
+    private func clearDrag() { marker.isHidden = true; dropPoint = nil; (items as [NSView] + headers).forEach { $0.alphaValue = 1 } }
     fileprivate func began(_ v: Draggable) { pressed = v; held = owner?.current }
     fileprivate func doubleClicked(_ v: Draggable) {
         switch pressed ?? v {
@@ -266,8 +280,15 @@ final class TabBar: NSView, NSTextFieldDelegate {
         }
     }
     fileprivate func ended() {
+        // El destino, con la barra como se ve: al soltar puede esconderse la que se elegía antes.
+        let v = pressed, p = dropPoint, dragged = isDragging
+        let onto = p.flatMap { p in (v as? TabItem).flatMap { target($0, p) } }
+        let place = p.flatMap { p in (v as? GroupHeader).flatMap { h in Groups.target(rows, group: h.key, at: p).map { (h.key, $0.to) } } }
+        clearDrag(); isDragging = false
         if held != nil { held = nil; reload() }
-        if isDragging { isDragging = false; owner?.regroupIfNeeded() }
+        if let onto, let t = (v as? TabItem)?.tab { owner?.drop(t, on: onto) }
+        if let place { owner?.moveGroup(place.0, to: place.1) }
+        if dragged { owner?.regroupIfNeeded() }
     }
     fileprivate func menu(for t: TerminalTab) -> NSMenu {
         let m = NSMenu()
@@ -410,6 +431,7 @@ private class Draggable: NSView {
 /// La cabecera de un grupo: un clic lo pliega.
 private final class GroupHeader: Draggable {
     let key: String
+    private var vertical = false
     private let label = NSTextField(labelWithString: ""), count = NSTextField(labelWithString: ""), mark = NSTextField(labelWithString: ""), arrow = NSImageView()
 
     init(_ key: String, _ b: TabBar) {
@@ -417,6 +439,7 @@ private final class GroupHeader: Draggable {
         super.init(frame: .zero)
         bar = b
         label.font = .systemFont(ofSize: 11, weight: .semibold); label.lineBreakMode = .byTruncatingMiddle
+        count.alignment = .right
         count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         mark.font = .systemFont(ofSize: 12, weight: .bold); mark.alignment = .center
         for f in [label, count] { f.textColor = .secondaryLabelColor }
@@ -427,6 +450,7 @@ private final class GroupHeader: Draggable {
     required init?(coder: NSCoder) { fatalError() }
 
     func update(_ g: TabGroup, vertical: Bool, renaming: Bool) {
+        self.vertical = vertical
         label.stringValue = g.name; label.isHidden = renaming; toolTip = g.detail
         count.stringValue = g.folded ? "\(g.count)" : ""; count.isHidden = !g.folded || renaming
         show(renaming ? nil : g.mark, in: mark)
@@ -435,12 +459,14 @@ private final class GroupHeader: Draggable {
         setAccessibilityValue(g.folded ? 0 : 1); setAccessibilityDisclosed(!g.folded)
         needsLayout = true
     }
+    /// Con holgura: justo a su medida, el número se cortaba.
+    private var room: CGFloat { count.isHidden ? 0 : count.intrinsicContentSize.width.rounded(.up) + 6 }
     /// Ancho con la barra arriba.
-    var wanted: CGFloat { min(180, 34 + label.intrinsicContentSize.width.rounded(.up) + (count.isHidden ? 0 : 6 + count.intrinsicContentSize.width.rounded(.up)) + (mark.isHidden ? 0 : 18) + 6) }
+    var wanted: CGFloat { min(180, 34 + label.intrinsicContentSize.width.rounded(.up) + (count.isHidden ? 0 : 6 + room) + (mark.isHidden ? 0 : 18) + 6) }
     override func layout() {
         super.layout()
-        let h = bounds.height, n = count.isHidden ? 0 : count.intrinsicContentSize.width.rounded(.up)
-        var right = bounds.width - 6
+        let h = bounds.height, n = room
+        var right = bounds.width - (vertical ? 12 : 6) // alineado con la × de las pestañas
         arrow.frame = NSRect(x: 8, y: (h - 12) / 2, width: 12, height: 12)
         if !mark.isHidden { right -= 16; mark.frame = NSRect(x: right, y: (h - 16) / 2, width: 16, height: 16) }
         if n > 0 { right -= n; count.frame = NSRect(x: right, y: (h - 14) / 2, width: n, height: 14); right -= 6 }

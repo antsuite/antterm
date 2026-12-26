@@ -145,9 +145,11 @@ pub async fn tabs(t: &Test) {
     w.rename(&b, "b");
     glib::timeout_future(Duration::from_millis(150)).await;
     w.bar.drag(&o, 20.0, 1.0);
+    w.bar.drag_ended();
     t.check("arrastrar no entra en las fijadas", names(&w) == list(&["a", "o", "b"]));
     glib::timeout_future(Duration::from_millis(150)).await;
     w.bar.drag(&o, 20.0, 5000.0);
+    w.bar.drag_ended();
     t.check("y al final sí llega", names(&w) == list(&["a", "b", "o"]));
 
     // Color
@@ -345,7 +347,7 @@ pub async fn groups(t: &Test) {
     w.bar.drag_ended();
     t.check("arrastrar a un grupo la mete", c.group.borrow().as_deref() == Some("api") && names(&w) == list(&["x", "b", "a", "c"]));
     settle().await;
-    w.bar.drag(&c, 20.0, mid(&x) + 5.0);
+    w.bar.drag(&c, 20.0, mid(&x) + 16.0);
     w.bar.drag_ended();
     t.check("y fuera la saca", c.group.borrow().is_none() && names(&w) == list(&["x", "c", "b", "a"]));
     settle().await;
@@ -353,6 +355,32 @@ pub async fn groups(t: &Test) {
     w.bar.drag_ended();
     t.check("también por debajo de todo", a.group.borrow().is_none());
     w.set_group(&a, Some("api"));
+    w.set_group(&c, Some("web"));
+    settle().await;
+    // Soltar en el centro de otra: grupo nuevo con las dos, y nada cambia hasta soltar
+    w.set_group(&c, None);
+    settle().await;
+    let still = names(&w);
+    w.bar.drag(&c, 20.0, mid(&x) - 18.0);
+    t.check("entre dos, una línea", w.bar.shows("drop-before") && !w.bar.shows("drop-onto"));
+    t.shot("arrastre-ordenar").await;
+    w.bar.drag(&c, 20.0, mid(&x));
+    t.check("sobre otra se resalta y nada se mueve", w.bar.shows("drop-onto") && !w.bar.shows("drop-before") && names(&w) == still && c.group.borrow().is_none());
+    t.shot("arrastre-agrupar").await;
+    w.bar.drag_ended();
+    t.check("al soltar, grupo con las dos y el nombre listo", w.bar.renaming_group().as_deref() == Some("Grupo") && w.groups().last().is_some_and(|g| g.count == 2) && !w.bar.shows("drop-onto") && !w.bar.shows("dragged"));
+    w.bar.entry().unwrap().set_text("juntas");
+    w.bar.end_rename(true);
+    t.check("que se escribe sin más", keys(&w).last().map(String::as_str) == Some("juntas"));
+    t.to(&x).await;
+    w.toggle_fold("api");
+    settle().await;
+    let into = w.bar.group_spot("api", &list_of).unwrap();
+    w.bar.drag(&x, 20.0, (into.y() + into.height() / 2.0) as f64);
+    w.bar.drag_ended();
+    t.check("sobre la cabecera, entra", x.group.borrow().as_deref() == Some("api") && w.groups()[0].folded);
+    w.toggle_fold("api");
+    w.set_group(&x, None);
     w.set_group(&c, Some("web"));
     settle().await;
     let api = w.bar.group_spot("api", &list_of).unwrap();

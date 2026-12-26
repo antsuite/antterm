@@ -108,3 +108,43 @@ fn tinted_tabs_stay_readable() {
         assert_ne!(look(bg, Some(0xFF0000), false).fill, look(bg, None, false).fill)
     }
 }
+#[test]
+fn a_dragged_tab_says_where_it_lands() {
+    use crate::groups::{drop_target, group_target, Row, Target};
+    // x, y sueltas; A plegado con a (escondida); B con b y c. Filas de 40 y cabeceras de 20.
+    let g = |s: &str| Some(s.to_string());
+    let slot = |group: Option<String>| Slot { pinned: false, group };
+    let s = [slot(None), slot(None), slot(g("A")), slot(g("B")), slot(g("B"))];
+    let row = |start: f64, n: f64, tab: Option<usize>, group: Option<String>| Row { start, end: start + n, tab, group };
+    let rows = [row(0.0, 40.0, Some(0), None), row(40.0, 40.0, Some(1), None), row(80.0, 20.0, None, g("A")), row(100.0, 20.0, None, g("B")), row(120.0, 40.0, Some(3), g("B")), row(160.0, 40.0, Some(4), g("B"))];
+    let at = |from, p| drop_target(&s, &rows, from, p, false);
+    let between = |to, group, line| Some(Target::Between { to, group, line });
+    // En el centro, juntas; en los bordes, orden.
+    assert_eq!(at(0, 60.0), Some(Target::Onto(1)));
+    assert_eq!(at(1, 5.0), between(0, None, 0.0));
+    assert_eq!(at(0, 75.0), between(1, None, 80.0));
+    assert_eq!((at(0, 20.0), at(0, 45.0), at(1, 38.0)), (None, None, None));
+    // A un grupo, por su cabecera o por una de las suyas; aunque esté plegado.
+    assert_eq!(at(0, 90.0), Some(Target::Into("A".into())));
+    assert_eq!(at(0, 98.0), between(1, g("A"), 100.0));
+    assert_eq!(at(0, 140.0), Some(Target::Onto(3)));
+    assert_eq!(at(0, 159.0), between(3, g("B"), 160.0));
+    // Dentro del suyo, solo orden.
+    assert_eq!(at(3, 175.0), None);
+    assert_eq!(at(3, 185.0), between(4, g("B"), 200.0));
+    // Fuera: debajo de todo o encima de la primera cabecera. La marca, donde quedará.
+    assert_eq!(at(3, 500.0), between(4, None, 80.0));
+    assert_eq!(at(3, 82.0), between(2, None, 80.0));
+    assert_eq!(at(0, 101.0), between(2, g("B"), 120.0));
+    assert_eq!(drop_target(&[slot(g("A"))], &[row(0.0, 20.0, None, g("A")), row(20.0, 40.0, Some(0), g("A"))], 0, 1.0, false), between(0, None, 0.0));
+    // Por repositorio, cada una en el suyo.
+    let fixed = |from, p| drop_target(&s, &rows, from, p, true);
+    assert_eq!((fixed(0, 140.0), fixed(0, 90.0), fixed(3, 20.0)), (None, None, None));
+    assert_eq!(fixed(0, 65.0), between(1, None, 80.0));
+    assert_eq!(fixed(3, 500.0), between(4, g("B"), 200.0));
+    // Nada que se salga de la lista.
+    assert_eq!((at(9, 10.0), drop_target(&s, &[], 0, 10.0, false), at(1, -50.0)), (None, None, between(0, None, 0.0)));
+    // Grupos enteros.
+    assert_eq!((group_target(&rows, "A", 90.0), group_target(&rows, "A", 170.0), group_target(&rows, "B", 85.0)), (None, Some((1, 200.0)), Some((0, 80.0))));
+    assert_eq!(group_target(&rows, "no", 85.0), None);
+}

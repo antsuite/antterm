@@ -157,6 +157,8 @@ AntBuf ant_history_label(uint8_t kind, int64_t t); // 0 día, 1 hora, 2 nota
 AntBuf ant_groups_arrange(const uint8_t *_Nullable p, size_t n);
 AntBuf ant_groups_drop(const uint8_t *_Nullable p, size_t n);
 AntBuf ant_groups_move(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_groups_target(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_groups_group_target(const uint8_t *_Nullable p, size_t n);
 AntBuf ant_groups_labels(const uint8_t *_Nullable p, size_t n);
 uint8_t ant_groups_worst(const uint8_t *_Nullable p, size_t n); // 255, ninguna
 typedef struct { uint32_t fill, text, detail; } AntTabLook;

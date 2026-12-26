@@ -94,6 +94,13 @@ window.antterm notebook, window.antterm notebook > stack {{ background: transpar
 .ant-tabs.vertical .tab {{ min-height: 41px; margin: 1px 5px 2px; padding: 0 2px 0 8px; border-radius: 6px; }}
 .ant-tabs .detail {{ font-size: 11px; }}
 .ant-tabs .group {{ min-height: 28px; padding: 0 6px 0 5px; }}
+.ant-tabs.vertical .group {{ padding-right: 14px; }}
+.ant-tabs .dragged {{ opacity: 0.5; }}
+.ant-tabs .drop-onto.drop-onto.drop-onto {{ box-shadow: inset 0 0 0 2px #3584e4; background-image: linear-gradient(alpha(#3584e4, 0.25), alpha(#3584e4, 0.25)); border-radius: 6px; }}
+.ant-tabs .drop-before {{ box-shadow: inset 2px 0 #3584e4; }}
+.ant-tabs .drop-after {{ box-shadow: inset -2px 0 #3584e4; }}
+.ant-tabs.vertical .drop-before {{ box-shadow: inset 0 2px #3584e4; border-radius: 0; }}
+.ant-tabs.vertical .drop-after {{ box-shadow: inset 0 -2px #3584e4; border-radius: 0; }}
 .ant-tabs .group label {{ font-size: 11px; font-weight: 600; }}
 .ant-tabs .group .count {{ font-weight: 400; }}
 .ant-tabs label.mark {{ font-size: 12px; font-weight: 700; }}

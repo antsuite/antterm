@@ -3,7 +3,7 @@ use crate::wire::{Reader, Writer};
 use crate::{input, text, AntBuf};
 use antterm_core::config::split_weight;
 use antterm_core::git::head;
-use antterm_core::groups::{self, Slot};
+use antterm_core::groups::{self, Row, Slot, Target};
 use antterm_core::notify::Mark;
 use antterm_core::tabs::{look, Look};
 use std::path::Path;
@@ -33,6 +33,46 @@ pub unsafe extern "C" fn ant_groups_move(p: *const u8, n: usize) -> AntBuf {
     let mut r = Reader(input(p, n));
     let (s, group, to) = (slots(&mut r), r.str(), r.size());
     order(groups::move_group(&s, &group, to))
+}
+fn rows(r: &mut Reader) -> Vec<Row> {
+    r.list(|r| Row { start: r.real(), end: r.real(), tab: usize::try_from(r.int()).ok(), group: r.opt(Reader::str) })
+}
+/// Pestañas, filas, la que se arrastra, el puntero y si los grupos son fijos. Devuelve 0 nada, 1 entre dos, 2 sobre una pestaña, 3 sobre un grupo.
+#[no_mangle]
+pub unsafe extern "C" fn ant_groups_target(p: *const u8, n: usize) -> AntBuf {
+    let mut r = Reader(input(p, n));
+    let (s, rows, from, at, fixed) = (slots(&mut r), rows(&mut r), r.size(), r.real(), r.bool());
+    let mut w = Writer::default();
+    match groups::drop_target(&s, &rows, from, at, fixed) {
+        None => w.int(0),
+        Some(Target::Between { to, group, line }) => {
+            w.int(1);
+            w.int(to);
+            w.opt(group, |w, g| w.str(&g));
+            w.real(line)
+        }
+        Some(Target::Onto(i)) => {
+            w.int(2);
+            w.int(i)
+        }
+        Some(Target::Into(g)) => {
+            w.int(3);
+            w.str(&g)
+        }
+    }
+    w.0.into()
+}
+/// Filas, el grupo que se arrastra y el puntero.
+#[no_mangle]
+pub unsafe extern "C" fn ant_groups_group_target(p: *const u8, n: usize) -> AntBuf {
+    let mut r = Reader(input(p, n));
+    let (rows, group, at) = (rows(&mut r), r.str(), r.real());
+    let mut w = Writer::default();
+    w.opt(groups::group_target(&rows, &group, at), |w, (to, line)| {
+        w.int(to);
+        w.real(line)
+    });
+    w.0.into()
 }
 #[no_mangle]
 pub unsafe extern "C" fn ant_groups_labels(p: *const u8, n: usize) -> AntBuf {

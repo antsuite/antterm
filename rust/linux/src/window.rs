@@ -10,7 +10,7 @@ use antterm_core::history::{note, Entry};
 use antterm_core::notify::Mark;
 use antterm_core::split::{Direction, SplitTree};
 use antterm_core::git::head::Place;
-use antterm_core::groups::{arrange, drop_at, labels, move_group, worst, Slot};
+use antterm_core::groups::{arrange, drop_at, labels, move_group, worst, Slot, Target};
 use antterm_core::tabs::{clean_name, moved};
 use antterm_core::{Config, SavedTab, TabColor};
 use gtk::{gio, glib, prelude::*};
@@ -680,7 +680,7 @@ impl Window {
     }
     // --- Grupos
 
-    fn slots(&self) -> Vec<Slot> {
+    pub fn slots(&self) -> Vec<Slot> {
         self.tabs.borrow().iter().map(|t| Slot { pinned: t.pinned.get(), group: t.key.borrow().clone() }).collect()
     }
     fn wanted_key(&self, t: &Tab) -> Option<String> {
@@ -753,13 +753,14 @@ impl Window {
         self.changed()
     }
     /// Uno nuevo con esa pestaña, con el nombre listo para escribir.
-    pub fn new_group(&self, t: &Rc<Tab>) {
+    pub fn new_group(&self, t: &Rc<Tab>, adding: Option<&Rc<Tab>>) {
         if self.by_repository.get() || !self.tabs.borrow().iter().any(|x| Rc::ptr_eq(x, t)) {
             return;
         }
         let taken: HashSet<String> = self.tabs.borrow().iter().filter_map(|t| t.group.borrow().clone()).collect();
         let name = (1..).map(|n| if n == 1 { "Grupo".to_string() } else { format!("Grupo {n}") }).find(|n| !taken.contains(n)).unwrap();
         self.set_group(t, Some(&name));
+        adding.iter().for_each(|o| self.set_group(o, Some(&name)));
         self.bar.begin_rename_group(&name)
     }
     /// Con el nombre de otro, se unen.
@@ -811,6 +812,18 @@ impl Window {
         self.reorder(order);
         self.forget_folded();
         self.changed()
+    }
+    pub fn drop_on(&self, t: &Rc<Tab>, target: &Target) {
+        match target {
+            Target::Between { to, group, .. } => self.drop_tab(t, *to, group.as_deref()),
+            Target::Into(k) => self.set_group(t, Some(k)),
+            Target::Onto(n) => {
+                let Some(o) = self.tabs.borrow().get(*n).cloned() else { return };
+                let Some(g) = o.group.borrow().clone() else { return self.new_group(&o, Some(t)) };
+                let to = self.tabs.borrow().iter().filter(|x| !Rc::ptr_eq(x, t)).position(|x| Rc::ptr_eq(x, &o)).unwrap() + 1;
+                self.drop_tab(t, to, Some(&g))
+            }
+        }
     }
     pub fn close_group(self: &Rc<Self>, key: &str) {
         let Some(g) = self.groups().into_iter().find(|g| g.key == key) else { return };
@@ -1036,7 +1049,7 @@ impl Window {
             }
             "close_tab" => self.close_tab(&t),
             "rename_tab" => self.bar.begin_rename(&t),
-            "new_tab_group" => self.new_group(&t),
+            "new_tab_group" => self.new_group(&t, None),
             "ungroup_tab" => self.set_group(&t, None),
             "toggle_tab_group" => {
                 let key = t.key.borrow().clone();
