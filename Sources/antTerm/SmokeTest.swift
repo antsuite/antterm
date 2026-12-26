@@ -699,6 +699,7 @@ final class SmokeTest {
         gitSteps()
         let classic = app.config
         cardSteps()
+        placeSteps()
         app.reload(classic); pump(0.1)
 
         // Tamaño de letra y rendimiento
@@ -1269,6 +1270,56 @@ final class SmokeTest {
         check("cd no adelanta el grupo", names(win) == ["p", "q", "x"] && win.groups.map(\.name) == ["tienda", "tienda-online"])
         app.perform("tab_groups:manual"); for n in ["p", "q"] { win.remove(tab(n)) }
         win.rename(ctl, ""); app.perform("tab_position:top"); run("cd /usr/lib"); pump(0.3); check("todo como estaba", win.tabs.count == 1 && win.bar.isHidden)
+    }
+
+    /// Rutas de archivo, con un editor de mentira que apunta lo que recibe.
+    private func placeSteps() {
+        let fm = FileManager.default, dir = home + "/tienda", log = home + "/abierto", fake = home + "/editor"
+        func script(_ p: String, _ s: String) { try? s.write(toFile: p, atomically: true, encoding: .utf8); try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p) }
+        func opened() -> String { defer { try? fm.removeItem(atPath: log) }; return (try? String(contentsOfFile: log, encoding: .utf8)) ?? "" }
+        func opens(_ what: String, _ want: String) { wait(what) { (try? String(contentsOfFile: log, encoding: .utf8)) == want }; _ = opened() }
+        script(fake, "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(log).n' && mv '\(log).n' '\(log)'\n")
+        try? fm.createDirectory(atPath: dir + "/src", withIntermediateDirectories: true)
+        for f in ["a.ts", "b.ts", "-x $(c).ts"] { try? "x".write(toFile: dir + "/src/" + f, atomically: true, encoding: .utf8) }
+        try? "src/a.ts:42:7 - error\nsrc/no.ts:1:1\nsrc/a.ts:42:9\nsrc/b.ts(3,4): error\n\"src/-x $(c).ts\", line 5\n".write(toFile: dir + "/salida", atomically: true, encoding: .utf8)
+        app.reload(settings("editor = \(fake) {file} {line} {column}")); app.perform("new_window"); pump(0.2); ready(1, "ventana para las rutas")
+        run("cd ~/tienda"); ready(2, "rutas: en su carpeta"); run("clear"); ready(1, "rutas: limpio")
+        run("cat salida; false"); ready(2, "un comando con errores")
+        let v = view, id = done()[0].card; wait("la cabecera dice cuántos sitios señala") { header(id).contains("Error 1 · 3 ubicaciones") }
+        func y(_ s: String) -> Int { let l = v.session.withTerminal { t in t.layout().rows.first { r in t.line(abs: r.line)?.cells.map(\.text).joined().contains(s) == true } }; return (l?.y ?? 0) + v.renderer.font.cellH / 2 }
+        mouse(.mouseMoved, col: 3, y: y("a.ts:42:7"), mods: .command); wait("con ⌘ se reconoce y existe") { v.placeFile == dir + "/src/a.ts" }
+        shot("17-ruta-subrayada")
+        mouse(.leftMouseDown, col: 3, y: y("a.ts:42:7"), mods: .command); opens("⌘clic la abre en su línea", dir + "/src/a.ts\n42\n7\n")
+        mouse(.mouseMoved, col: 3, y: y("no.ts"), mods: .command); pump(0.3); check("la que no existe no se subraya", v.pointed != nil && v.placeFile == nil)
+        mouse(.mouseMoved, col: 3, y: y("a.ts:42:7")); check("sin ⌘, nada", v.pointed == nil && v.placeFile == nil)
+        mouse(.leftMouseDown, col: 3, y: y("b.ts"), mods: .command); opens("sin pasar antes por encima también", dir + "/src/b.ts\n3\n4\n")
+        mouse(.leftMouseDown, col: 6, y: y("$(c)"), mods: .command); opens("un nombre raro llega entero", dir + "/src/-x $(c).ts\n5\n1\n")
+        let p = NSPoint(x: v.config.paddingX + 30, y: v.config.paddingY + CGFloat(y("a.ts:42:7")) / v.window!.backingScaleFactor)
+        let e = NSEvent.mouseEvent(with: .rightMouseDown, location: v.convert(p, to: nil), modifierFlags: [], timestamp: 0, windowNumber: v.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        let items = v.menu(for: e)?.items ?? []; check("menú del archivo", items.prefix(3).map(\.title) == ["Abrir en el editor", "Copiar ruta", "Mostrar en Finder"] && items.contains { $0.title == "Copiar comando" })
+        if items.count > 1 { _ = items[1].target?.perform(items[1].action, with: items[1]); check("copiar ruta", copied() == dir + "/src/a.ts") }
+        // Teclado
+        key("e", 14, .command); wait("⌘E va al primer error") { v.error?.file == dir + "/src/a.ts" }; shot("18-error-elegido")
+        key("e", 14, .command); key("e", 14, .command); wait("cada pulsación avanza uno, sin repetir línea") { v.error?.file.hasSuffix(").ts") == true }
+        key("e", 14, .command); wait("y da la vuelta") { v.error?.file.hasSuffix("a.ts") == true }
+        key("e", 14, [.command, .shift]); key("e", 14, [.command, .shift]); wait("⌘⇧E retrocede") { v.error?.file.hasSuffix("b.ts") == true }
+        key("\r", 36); opens("Intro lo abre", dir + "/src/b.ts\n3\n4\n"); check("y no llega al shell", layout().frames.count == 2)
+        key("\u{1b}", 53); check("Escape lo deja", v.error == nil)
+        key("e", 14, .command); wait("otra vez") { v.error != nil }; type("echo hola"); check("escribir lo deja", v.error == nil); wait("y llega al shell") { v.session.withTerminal { $0.rowText($0.cursorY).contains("echo hola") } }
+        key("\r", 36); ready(3, "y lo escrito se ejecuta")
+        key("e", 14, .command); wait("y otra") { v.error != nil }; TerminalView.pasteboard.clearContents(); TerminalView.pasteboard.setString("#", forType: .string); v.pasteClipboard(); check("pegar también lo deja", v.error == nil); key("u", 32, .control)
+        // Borrar o repintar no deja el resaltado sobre otra cosa
+        run("clear"); wait("limpio") { !shows("no.ts") }; run("cat salida; sleep 1; printf '\\e[2J\\e[Hot''ra cosa\\n'; sleep 1; cat salida; false"); wait("sale la salida") { shows("no.ts:1:1") && !shows("otra cosa") }
+        app.perform("previous_command"); key("e", 14, .command); wait("se elige en un comando en marcha") { v.error != nil }
+        wait("al borrarse el texto se quita") { shows("otra cosa") && v.error == nil }; wait("acaba") { shows("no.ts:1:1") && layout().frames.last?.state == .writing }
+        let down = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: v.window!.windowNumber, context: nil, characters: "e", charactersIgnoringModifiers: "e", isARepeat: false, keyCode: 14)!
+        check("el menú no se queda con ⌘E", !NSApp.mainMenu!.performKeyEquivalent(with: down) && v.error == nil)
+        // Los fallos se cuentan con el nombre del editor, y vim va en un panel
+        script(home + "/nvim", "#!/bin/sh\necho \"abre $*\"; pwd; sleep 30\n")
+        app.reload(settings("editor = \(home)/nvim")); key("e", 14, .command); wait("elige uno") { v.error != nil }; key("\r", 36)
+        wait("un editor de terminal abre un panel") { ctl.panes.count == 2 && shows("abre +call cursor(42,7) ") && shows("tienda") }; pump(0.2); windowShot("19-editor-en-panel")
+        app.perform("close_surface"); wait("se cierra") { ctl.panes.count == 1 }
+        ctl.window?.close(); pump(0.2); app.reload(settings())
     }
 
     private func iconSteps() {

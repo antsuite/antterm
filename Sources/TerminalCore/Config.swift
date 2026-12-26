@@ -57,6 +57,8 @@ public struct Config {
     public let copyOnSelect: Bool, confirmClose: Bool, pasteProtection: Bool, boldIsBright: Bool
     /// false | true | left | right
     public let optionAsAlt: String
+    /// Con qué se abren los archivos.
+    public let editor: String
     public let command: String?, workingDirectory: String?
     public let keybinds: [KeyTrigger: String]
     public let errors: [String]
@@ -75,7 +77,7 @@ public struct Config {
         cursorBlink = r.bool(); copyOnSelect = r.bool(); confirmClose = r.bool()
         pasteProtection = r.bool(); boldIsBright = r.bool(); gitPullRequests = r.bool(); commandCards = r.bool(); tabHistory = r.bool()
         commandNotifications = r.bool(); programNotifications = r.bool()
-        optionAsAlt = r.str(); gitPanel = r.str(); tabPosition = r.str(); tabGroups = r.str(); command = r.text(); workingDirectory = r.text()
+        optionAsAlt = r.str(); gitPanel = r.str(); tabPosition = r.str(); tabGroups = r.str(); editor = r.str(); command = r.text(); workingDirectory = r.text()
         keybinds = Dictionary(r.list { (KeyTrigger(&$0), $0.str()) }) { $1 }
         errors = r.list { $0.str() }
         light = Theme(&r); dark = Theme(&r)

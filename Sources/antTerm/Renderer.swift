@@ -21,6 +21,8 @@ struct FrameState {
     var padX = 0, padY = 0
     var hoverLink: UInt16 = 0
     var searchMatch: SearchMatch?
+    /// La ruta bajo el puntero, que se puede abrir.
+    var hoverPlace: SearchMatch?
     /// Píxeles por punto, para los marcos.
     var scale = 2.0
     var selectedCard: UInt32?
@@ -144,6 +146,7 @@ final class Renderer {
                 let cursorX = r.line == cursorLine ? cursor!.x + r.from : -1
                 let sel = selection.flatMap { t.columns(of: $0, line: r.line) }
                 let hit = f.searchMatch.flatMap { Selection(anchor: $0.start, head: $0.end).columns(line: r.line, cols: cols) }
+                let under = f.hoverPlace.flatMap { Selection(anchor: $0.start, head: $0.end).columns(line: r.line, cols: cols) }
                 var runStart = 0, runColor: UInt32 = 0, runOn = false
                 func flush(_ end: Int) {
                     if runOn { back.append(Quad(x: Float(left + runStart * cw), y: py, w: Float((end - runStart) * cw), h: Float(ch), color: runColor)) }
@@ -181,7 +184,7 @@ final class Renderer {
                         }
                         let w = Float(span * cw), lt = Float(font.line)
                         var ul = flags.underline
-                        if ul == 0, c.link != 0, c.link == f.hoverLink { ul = 1 }
+                        if ul == 0, c.link != 0 && c.link == f.hoverLink || under?.contains(x) == true { ul = 1 }
                         if ul != 0 {
                             let uc = c.ul == 0 ? ink : rgba(resolve(c.ul, fg, palette))
                             let uy = py + Float(font.underlineY)

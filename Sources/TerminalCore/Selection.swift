@@ -1,6 +1,6 @@
 import AntBridge
 
-public struct GridPoint: Comparable, Equatable {
+public struct GridPoint: Comparable, Equatable, Sendable {
     /// Línea absoluta (estable aunque el historial avance) y columna.
     public var line: Int, col: Int
     public init(line: Int, col: Int) { self.line = line; self.col = col }

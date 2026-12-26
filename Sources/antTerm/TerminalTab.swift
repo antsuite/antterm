@@ -147,11 +147,12 @@ final class TerminalTab: TerminalViewDelegate {
 
     // MARK: Paneles
 
-    func split(_ d: Direction) {
+    /// Con `command`, un programa en lugar del shell.
+    func split(_ d: Direction, command: [String]? = nil, directory: String? = nil) {
         guard let v = active, let tree = container.tree else { return }
         container.zoomed = nil
         do {
-            let n = try TerminalView(config: v.config, directory: v.session.workingDirectory, fontSize: v.currentFontSize)
+            let n = try TerminalView(config: v.config, directory: directory ?? v.session.workingDirectory, fontSize: v.currentFontSize, command: command)
             add(n)
             container.tree = tree.splitting(ObjectIdentifier(v), with: ObjectIdentifier(n), toward: d)
             container.layoutSubtreeIfNeeded()
@@ -214,6 +215,7 @@ final class TerminalTab: TerminalViewDelegate {
     // MARK: Delegados
 
     func terminal(_ v: TerminalView, perform action: String) { active = v; AppDelegate.shared.perform(action, from: self) }
+    func terminal(_ v: TerminalView, run command: [String], in directory: String?) { active = v; split(.right, command: command, directory: directory) }
     func terminalFocused(_ v: TerminalView) { if panes.contains(where: { $0 === v }) { active = v; updateTitle(); restyle(); redrawAll(); followDirectory() } }
     func terminalExited(_ v: TerminalView) { close(v, keep: v.failedToStart) }
     func terminalChanged(_ v: TerminalView) {

@@ -46,6 +46,8 @@ pub struct Card {
     /// Filas ocultas en medio: lo que sigue a `command_end` en su línea lógica (parte derecha del prompt).
     /// Quedan entre `first_shown` y `output`. Cambia solo al llegar C, en `claim`, al recortar y al cambiar el ancho.
     pub(crate) hidden: Range<usize>,
+    /// Líneas de código que señala la salida, si falló.
+    pub errors: usize,
     /// El comando borró la pantalla entera.
     cleared: bool,
     pub(crate) above: Above,
@@ -161,6 +163,8 @@ pub(crate) struct Cards {
     pub directory: String,
     /// Tarjetas cuya rama debe buscar la sesión.
     lookups: Vec<u32>,
+    /// Tarjetas que acaban de fallar.
+    failed: Vec<u32>,
     /// Vacía hasta `enable_cards`; después cubre todas las líneas de la pantalla principal.
     pub list: VecDeque<Card>,
     /// Escribir por encima de esta línea obliga a revisar la tarjeta actual.
@@ -171,7 +175,7 @@ impl Cards {
         self.next_id += 1;
         let c = Card {
             id: self.next_id, state, start, prompt, input: None, output: None, command: None, directory: String::new(), branch: None,
-            started: None, duration: None, status: None, incomplete: false, command_end: None, hidden: 0..0, cleared: false,
+            started: None, duration: None, status: None, incomplete: false, command_end: None, hidden: 0..0, errors: 0, cleared: false,
             above: Above::default(),
         };
         self.put(c, cols)
@@ -263,6 +267,13 @@ impl Terminal {
         let Some(c) = self.card_mut(id).filter(|c| c.directory == directory && c.branch != branch) else { return false };
         c.branch = branch;
         matches!(c.state, Running | Done)
+    }
+    pub(crate) fn take_failed_cards(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.cards.failed)
+    }
+    /// `true` si cambia su cabecera.
+    pub(crate) fn set_errors(&mut self, id: u32, n: usize) -> bool {
+        self.card_mut(id).is_some_and(|c| std::mem::replace(&mut c.errors, n) != n)
     }
     /// La tarjeta actual está en la última carpeta recibida: hay que buscar su rama.
     fn request_branch(&mut self) {
@@ -701,7 +712,9 @@ impl Terminal {
     fn done_mark(&mut self, status: Option<i32>, late: bool) {
         (self.cards.has_input, self.cards.fresh_line, self.cards.glued) = (false, !late, false);
         if let Some(c) = self.cards.unsure.take().and_then(|id| self.card_mut(id)) {
-            c.status = status
+            c.status = status;
+            let failed = c.failed().then_some(c.id);
+            self.cards.failed.extend(failed)
         }
         let y = self.screen_top() + self.cur.y;
         self.cards.clean_row = (self.cur.x == 0).then_some(y);
@@ -714,8 +727,10 @@ impl Terminal {
             return;
         }
         c.finish(status);
+        let failed = c.failed().then_some(c.id);
         let end = Finished { command: c.command.clone(), directory: c.directory.clone(), status, seconds: c.duration.map_or(0, |d| d.as_secs()) };
         let (cleared, start, prompt) = (c.cleared, c.start, c.prompt);
+        self.cards.failed.extend(failed);
         self.emit(Event::Finished(end));
         let Some(c) = self.cards.list.back().filter(|_| cleared) else { return };
         let mut rows = c.first_shown(self.cols)..self.screen_top() + self.rows;

@@ -55,6 +55,8 @@ struct Parts {
     branch: String,
     result: String,
     time: String,
+    /// Cuántas líneas de código señala, si falló.
+    errors: String,
     failed: bool,
 }
 impl Card {
@@ -78,12 +80,17 @@ impl Parts {
             Some(130) => "Interrumpido".into(),
             Some(_) => "Suspendido".into(),
         };
+        let errors = match c.errors {
+            0 => String::new(),
+            1 => "1 ubicación".into(),
+            n => format!("{n} ubicaciones"),
+        };
         let branch = c.branch.as_deref().map(clean).unwrap_or_default();
-        Some(Parts { directory: clean(&short_directory(&c.directory)), branch, result, time: time.unwrap_or_default(), failed })
+        Some(Parts { directory: clean(&short_directory(&c.directory)), branch, result, time: time.unwrap_or_default(), errors, failed })
     }
     /// Todo seguido, para los lectores de pantalla.
     fn joined(self) -> String {
-        let parts: Vec<String> = [self.directory, self.branch, self.result, self.time].into_iter().filter(|s| !s.is_empty()).collect();
+        let parts: Vec<String> = [self.directory, self.branch, self.result, self.errors, self.time].into_iter().filter(|s| !s.is_empty()).collect();
         parts.join(SEPARATOR)
     }
 }
@@ -216,13 +223,21 @@ impl Terminal {
         // Lo que se le guarda a la izquierda, a costa del tiempo: el nombre de la carpeta.
         let name = if buttons { short_len(&directory).min(20) } else { 0 };
         let style = if p.failed { Cell { fg: indexed(1), ..Cell::default() } } else { faint() };
-        let mut right = cells(&p.result, style);
-        if !right.is_empty() && !p.time.is_empty() {
-            push(&mut right, SEPARATOR, faint())
-        }
-        push(&mut right, &p.time, faint());
+        let result = |errors: &str| {
+            let mut v = cells(&p.result, style);
+            for s in [errors, &p.time].into_iter().filter(|s| !s.is_empty()) {
+                if !v.is_empty() {
+                    push(&mut v, SEPARATOR, faint())
+                }
+                push(&mut v, s, faint())
+            }
+            v
+        };
         let free = if buttons { start - separator } else { self.cols };
-        if right.len() + if name > 0 { name + GAP } else { 0 } > free {
+        let fits = |v: &Vec<Cell>| v.len() + if name > 0 { name + GAP } else { 0 } <= free;
+        // Lo primero que se quita es el número de ubicaciones.
+        let mut right = Some(result(&p.errors)).filter(|v| fits(v) && v.len() * 2 <= self.cols).unwrap_or_else(|| result(""));
+        if !fits(&right) {
             right = cells(if p.result.is_empty() && !buttons { &p.time } else { &p.result }, style);
             cut_end(&mut right, free)
         }

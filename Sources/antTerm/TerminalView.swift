@@ -5,6 +5,8 @@ import TerminalCore
 protocol TerminalViewDelegate: AnyObject {
     func terminal(_ v: TerminalView, perform action: String)
     func terminalChanged(_ v: TerminalView)
+    /// Un editor de terminal: se abre en un panel nuevo.
+    func terminal(_ v: TerminalView, run command: [String], in directory: String?)
     func terminalFocused(_ v: TerminalView)
     func terminalExited(_ v: TerminalView)
     func terminalCleared(_ v: TerminalView)
@@ -80,7 +82,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         return t.isEmpty ? "antTerm" : t
     }
 
-    init(config: Config, directory: String?, fontSize: Double? = nil, restore: (text: String, note: String)? = nil) throws {
+    init(config: Config, directory: String?, fontSize: Double? = nil, restore: (text: String, note: String)? = nil, command: [String]? = nil) throws {
         restored = restore != nil; lastDirectory = directory
         self.config = config
         self.fontSize = fontSize ?? config.fontSize
@@ -90,7 +92,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         o.cols = cols; o.rows = rows; o.scrollback = config.scrollbackLines
         o.directory = directory ?? config.workingDirectory
         o.cards = config.commandCards; o.restore = restore
-        if let c = config.command { o.command = ["/bin/sh", "-c", "exec " + c] }
+        if let command { o.command = command } else if let c = config.command { o.command = ["/bin/sh", "-c", "exec " + c] }
         let theme = self.theme
         session = try Session(o) { t in
             t.baseColors = theme.colors
@@ -162,7 +164,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         let c = max(2, (Int(px.width) - 2 * padPx.x) / f.cellW), r = max(1, (Int(px.height) - 2 * padPx.y) / f.cellH)
         if c != cols || r != rows {
             cols = c; rows = r
-            matches = []
+            matches = []; error = nil; setPlace(nil)
             session.resize(cols: c, rows: r, cellPixels: (f.cellW, f.cellH))
         } else { session.withTerminal { $0.cellPixelSize = (f.cellW, f.cellH) } }
         renderNow(synchronous: true)
@@ -248,7 +250,8 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         (f.padX, f.padY) = padPx; f.scale = scale
         f.selectedCard = selectedCard; f.hoverCard = hoverCard; f.hoverButton = hoverButton
         f.hoverLink = hoverLink
-        if matchIndex < matches.count { f.searchMatch = matches[matchIndex] }
+        if matchIndex < matches.count { f.searchMatch = matches[matchIndex] } else { f.searchMatch = error?.place.span }
+        if placeFile != nil { f.hoverPlace = pointed?.span }
         return f
     }
     private var hasSiblings: Bool { (superview?.subviews.lazy.filter { $0 is TerminalView && !$0.isHidden }.count ?? 1) > 1 }
@@ -276,6 +279,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     /// Pone al día la tarjeta seleccionada y la que está bajo el ratón: pueden irse, o moverse sin que se mueva él.
     private func updateCards(_ t: Terminal) {
         if let id = selectedCard, t.stepCard(from: id, by: 0) == nil { selectedCard = nil }
+        if let e = error, t.stepCard(from: e.card, by: 0) == nil || Self.text(t, e.place) != e.text { error = nil }
         hoverCard = pointer.flatMap { card(at: $0, t) }
         hoverButton = pointer.flatMap { button(at: $0, t) }.flatMap { $0.enabled ? $0.action : nil }
     }
@@ -298,6 +302,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         return (id, b.action, b.enabled)
     }
     private func selectCard(by delta: Int) {
+        error = nil
         session.withTerminal { t in
             let next = t.stepCard(from: selectedCard, by: delta)
             if let next { t.selection = nil; t.revealCard(next) } else if selectedCard != nil { t.scrollToBottom() }
@@ -399,7 +404,12 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
 
     /// Los atajos de las tarjetas solo lo son donde las hay: en la vista clásica o con vim, la tecla es del programa.
     private func shortcut(_ e: NSEvent) -> String? {
-        Shortcuts.action(for: e, in: config).flatMap { ["previous_command", "next_command"].contains($0) && !session.withTerminal { $0.cardsActive } ? nil : $0 }
+        guard let a = Shortcuts.action(for: e, in: config) else { return nil }
+        switch a {
+        case "previous_command", "next_command": return session.withTerminal { $0.cardsActive } ? a : nil
+        case "previous_error", "next_error": return errorCard == nil ? nil : a
+        default: return a
+        }
     }
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         guard e.type == .keyDown, window?.firstResponder === self, let action = shortcut(e) else { return false }
@@ -444,6 +454,11 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         pointer = nil
         restartBlink()
         let f = e.modifierFlags
+        if let now = error, marked.isEmpty, f.isDisjoint(with: [.command, .control, .option, .shift]), [53, 36, 76].contains(e.keyCode) {
+            keptKey = e.keyCode
+            if e.keyCode == 53 { error = nil; scheduleFrame() } else { openFile(now.file, now.place) }
+            return
+        }
         if e.keyCode == 53, marked.isEmpty, f.isDisjoint(with: [.command, .control, .option, .shift]), let id = selectedCard {
             selectedCard = nil; scheduleFrame()
             if session.withTerminal({ $0.stepCard(from: id, by: 0) }) != nil { keptKey = e.keyCode; return }
@@ -466,7 +481,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
             if !out.isEmpty { t.scrollToBottom(); if t.selection != nil { t.selection = nil } }
             return out
         }
-        if !out.isEmpty { selectedCard = nil }
+        if !out.isEmpty { selectedCard = nil; error = nil }
         session.write(out); scheduleFrame()
     }
     override func keyUp(with e: NSEvent) {
@@ -480,7 +495,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     func sendText(_ s: String) {
         guard !s.isEmpty, !hasExited else { return }
         session.withTerminal { $0.scrollToBottom() }
-        selectedCard = nil
+        selectedCard = nil; error = nil
         session.write(s); scheduleFrame()
     }
 
@@ -494,7 +509,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         marked = plain(string)
         // Solo se ve al final, donde se escribe.
-        if !marked.isEmpty { selectedCard = nil; session.withTerminal { $0.scrollToBottom() } }
+        if !marked.isEmpty { selectedCard = nil; error = nil; session.withTerminal { $0.scrollToBottom() } }
         scheduleFrame()
     }
     func unmarkText() { marked = ""; scheduleFrame() }
@@ -566,11 +581,22 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
 
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self)
-        if e.modifierFlags.contains(.command), case .cell(let p) = hit(e), let s = session.withTerminal({ $0.url(at: p) }), let u = URL(string: s) { open(u); return }
+        if e.modifierFlags.contains(.command), case .cell(let p) = hit(e) {
+            let (s, found) = session.withTerminal { ($0.url(at: p), $0.place(at: p)) }, u = s.flatMap { URL(string: $0) }
+            if let u, !u.isFileURL { open(u); return }
+            // Al pulsar ⌘ ya se miró si existe; si no ha dado tiempo, se abre en cuanto se sepa.
+            if let found, found != pointed || !placeKnown || placeFile != nil {
+                if found == pointed, let f = placeFile { openFile(f, found) } else {
+                    look(found) { [weak self] f in if let f { self?.openFile(f, found) } else if let u { self?.open(u) } }
+                }
+                return
+            }
+            if let u { open(u); return }
+        }
         let at = convert(e.locationInWindow, from: nil)
         if let b = session.withTerminal({ button(at: at, $0) }), b.card == hoverCard || b.card == selectedCard { pressedCardButton = b; return }
         if report(.press, 0, e) { pressedButton = 0; return }
-        selectedCard = nil
+        selectedCard = nil; error = nil
         let p = point(e)
         selectionUnit = min(3, e.clickCount)
         session.withTerminal { t in
@@ -636,15 +662,15 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     override func otherMouseDown(with e: NSEvent) { if e.buttonNumber == 2, report(.press, 1, e) { pressedButton = 1 } }
     override func otherMouseUp(with e: NSEvent) { if pressedButton == 1 { _ = report(.release, 1, e); pressedButton = nil } }
     override func otherMouseDragged(with e: NSEvent) { if pressedButton == 1 { _ = report(.motion, 1, e) } }
-    override func menu(for event: NSEvent) -> NSMenu? { window?.makeFirstResponder(self); return AppDelegate.contextMenu(config, card: cardItems(at: convert(event.locationInWindow, from: nil))) }
+    override func menu(for event: NSEvent) -> NSMenu? { window?.makeFirstResponder(self); let p = convert(event.locationInWindow, from: nil); return AppDelegate.contextMenu(config, card: cardItems(at: p), file: fileItems(at: p)) }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
-    override func mouseMoved(with e: NSEvent) { movePointer(convert(e.locationInWindow, from: nil)); updateHover(e); if !e.modifierFlags.contains(.command) { _ = report(.motion, 3, e) } }
-    override func mouseExited(with e: NSEvent) { setHover(0); movePointer(nil) }
+    override func mouseMoved(with e: NSEvent) { let p = convert(e.locationInWindow, from: nil); movePointer(p); updateHover(e, at: p); if !e.modifierFlags.contains(.command) { _ = report(.motion, 3, e) } }
+    override func mouseExited(with e: NSEvent) { setHover(0); setPlace(nil); movePointer(nil) }
     private func movePointer(_ p: NSPoint?) {
         let old = (hoverCard, hoverButton)
         pointer = p
@@ -653,19 +679,117 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         if old != (hoverCard, hoverButton) { scheduleFrame() }
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .iBeam) }
-    private func updateHover(_ e: NSEvent) {
-        guard e.modifierFlags.contains(.command), let w = window else { setHover(0); return }
-        let local = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+    /// `at`: donde está el ratón, si el evento lo dice; el de una tecla no.
+    private func updateHover(_ e: NSEvent, at p: NSPoint? = nil) {
+        guard e.modifierFlags.contains(.command), let w = window else { setHover(0); setPlace(nil); return }
+        let local = p ?? convert(w.mouseLocationOutsideOfEventStream, from: nil)
         guard bounds.contains(local) else { return }
         let at = place(local)
-        let (id, isURL) = session.withTerminal { t -> (UInt16, Bool) in
+        let (id, isURL, found) = session.withTerminal { t -> (UInt16, Bool, FilePlace?) in
             guard (0..<cols).contains(at.col), at.y < rows * renderer.font.cellH, case .cell(let p) = t.hit(col: at.col, y: at.y),
-                  let l = t.line(abs: p.line), p.col < l.cells.count else { return (0, false) }
-            return (l.cells[p.col].link, t.url(at: p) != nil)
+                  let l = t.line(abs: p.line), p.col < l.cells.count else { return (0, false, nil) }
+            let u = t.url(at: p)
+            return (l.cells[p.col].link, u != nil, u == nil || u!.hasPrefix("file://") ? t.place(at: p) : nil)
         }
-        setHover(id); (isURL ? NSCursor.pointingHand : .iBeam).set()
+        setHover(id); setPlace(found); (isURL || placeFile != nil ? NSCursor.pointingHand : .iBeam).set()
     }
     private func setHover(_ id: UInt16) { if id != hoverLink { hoverLink = id; scheduleFrame() } }
+
+    // MARK: Archivos
+
+    /// Lo que parece una ruta bajo el puntero, con ⌘; si ya se sabe si existe, y el archivo.
+    private(set) var pointed: FilePlace?, placeFile: String?
+    private var placeKnown = false
+    /// Una consulta al disco a la vez: si no responde, solo espera la última.
+    private var looking = false, menuLooking = false, nextLook: (() -> Void)?
+    /// El error que se recorre con el teclado.
+    private(set) var error: (card: UInt32, place: FilePlace, file: String, text: String)? { didSet { if error == nil { errorTurn += 1 } } }
+    /// Cambia al dejar de recorrerlos: una respuesta tardía del disco ya no vale.
+    private var errorTurn = 0
+    private static func text(_ t: Terminal, _ p: FilePlace) -> String { t.text(in: Selection(anchor: p.start, head: p.end)) }
+    /// Los editores que abren las pruebas y los de verdad pasan por aquí.
+    private static let files = DispatchQueue(label: "archivos", qos: .userInitiated, attributes: .concurrent)
+    private lazy var errorQueue = DispatchQueue(label: "errores", qos: .userInitiated)
+
+    private func setPlace(_ p: FilePlace?) {
+        guard p != pointed else { return }
+        pointed = p; placeKnown = false
+        if placeFile != nil { placeFile = nil; scheduleFrame() }
+        guard let p else { return }
+        look(p) { [weak self] f in
+            guard let self, pointed == p else { return }
+            placeKnown = true; placeFile = f
+            if f != nil { NSCursor.pointingHand.set(); scheduleFrame() }
+        }
+    }
+    /// Mira en segundo plano si existe.
+    private func look(_ p: FilePlace, then: @escaping (String?) -> Void) {
+        let go = { [weak self] in
+            guard let self else { return }
+            looking = true
+            let dir = session.workingDirectory
+            Self.files.async {
+                let f = p.resolve(dir)
+                DispatchQueue.main.async { [weak self] in
+                    then(f)
+                    guard let self else { return }
+                    looking = false
+                    if let n = nextLook { nextLook = nil; n() }
+                }
+            }
+        }
+        if looking { nextLook = go } else { go() }
+    }
+    private func openFile(_ file: String, _ p: FilePlace) {
+        let setting = config.editor, dir = p.directory ?? session.workingDirectory
+        Self.files.async {
+            let r = Editor.open(setting, file, line: p.line, column: p.column)
+            DispatchQueue.main.async { [weak self] in
+                switch r {
+                case .opened: break
+                case .inTerminal(let c): if let self { delegate?.terminal(self, run: c, in: dir) }
+                case .failed(let why): AppDelegate.shared.alert("No se pudo abrir el archivo", why)
+                }
+            }
+        }
+    }
+    /// La tarjeta de los errores que se recorren; nil si no hay ninguno.
+    private var errorCard: UInt32? { session.withTerminal { $0.errorCard(selectedCard ?? error?.card) } }
+    private func stepError(_ delta: Int) {
+        guard let card = errorCard else { NSSound.beep(); return }
+        let (found, texts) = session.withTerminal { t in let v = t.places(of: card); return (v, v.map { Self.text(t, $0) }) }
+        let width = cols, turn = errorTurn, dir = session.workingDirectory
+        errorQueue.async {
+            let v = FilePlace.errors(found, dir)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, cols == width, errorTurn == turn, session.withTerminal({ $0.stepCard(from: card, by: 0) }) != nil else { return }
+                guard !v.isEmpty else { NSSound.beep(); return }
+                let now = error.flatMap { e in e.card == card ? v.firstIndex { $0.file == e.file && $0.place.line == e.place.line } : nil }
+                let next = v[now.map { ($0 + delta + v.count) % v.count } ?? (delta > 0 ? 0 : v.count - 1)]
+                // El programa pudo borrar o repintar mientras tanto.
+                guard let i = found.firstIndex(of: next.place), session.withTerminal({ Self.text($0, next.place) }) == texts[i] else { return }
+                error = (card, next.place, next.file, texts[i])
+                session.withTerminal { $0.selection = nil; $0.reveal(abs: next.place.start.line) }
+                scheduleFrame()
+            }
+        }
+    }
+    /// Acciones del menú para el archivo bajo un punto. El menú no puede esperar: si el disco tarda, no salen.
+    private func fileItems(at p: NSPoint) -> [NSMenuItem] {
+        let at = place(p)
+        // Con el disco parado no se lanza otra consulta por cada clic.
+        guard !menuLooking, (0..<cols * renderer.font.cellW).contains(at.x),
+              let found = session.withTerminal({ t -> FilePlace? in if case .cell(let c) = t.hit(col: at.col, y: at.y) { t.place(at: c) } else { nil } }) else { return [] }
+        final class Box: @unchecked Sendable { var file: String? }
+        let box = Box(), done = DispatchSemaphore(value: 0), dir = session.workingDirectory
+        menuLooking = true
+        Self.files.async { box.file = found.resolve(dir); done.signal(); DispatchQueue.main.async { [weak self] in self?.menuLooking = false } }
+        guard done.wait(timeout: .now() + 0.15) == .success, let file = box.file else { return [] }
+        return [BlockItem("Abrir en el editor") { [weak self] in self?.openFile(file, found) },
+                BlockItem("Copiar ruta") { [weak self] in self?.copy(file) },
+                BlockItem("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)]) }]
+    }
+
     private func open(_ u: URL) {
         // Un enlace OSC 8 puede apuntar a cualquier esquema; solo se abren los habituales.
         if ["http", "https", "mailto"].contains(u.scheme?.lowercased() ?? "") { NSWorkspace.shared.open(u) }
@@ -752,7 +876,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     }
     private func paste(_ s: String) {
         guard !s.isEmpty, !hasExited else { return }
-        let go = { [self] in selectedCard = nil; session.withTerminal { $0.scrollToBottom() }; session.paste(s); scheduleFrame() }
+        let go = { [self] in selectedCard = nil; error = nil; session.withTerminal { $0.scrollToBottom() }; session.paste(s); scheduleFrame() }
         let risky = config.pasteProtection && s.contains(where: \.isNewline) && !session.withTerminal { $0.modes.bracketedPaste }
         guard risky, let window else { go(); return }
         let a = NSAlert()
@@ -790,6 +914,8 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         case "text": sendText(Config.unescape(arg))
         case "previous_command": selectCard(by: -1)
         case "next_command": selectCard(by: 1)
+        case "next_error": stepError(1)
+        case "previous_error": stepError(-1)
         case "start_search": startSearch()
         case "navigate_search": navigate(arg == "previous" ? 1 : -1)
         default: return false

@@ -205,6 +205,8 @@ pub struct RowKey {
     pub cols: usize,
     pub selection: Option<(usize, usize)>,
     pub hit: Option<(usize, usize)>,
+    /// Lo que se puede abrir bajo el puntero.
+    pub under: Option<(usize, usize)>,
     pub cursor: Option<(usize, CursorKind)>,
 }
 
@@ -316,7 +318,7 @@ pub fn row(f: &FontSet, k: &RowKey, st: &Style) -> Option<gsk::RenderNode> {
                 r.glyphs.extend(g.glyphs.iter().map(|(id, gx)| (*id, dx + gx)))
             }
         }
-        let line = if c.underline() == 0 && c.link != 0 && c.link == st.hover { 1 } else { c.underline() };
+        let line = if c.underline() == 0 && (c.link != 0 && c.link == st.hover || within(k.under, x)) { 1 } else { c.underline() };
         if line != 0 {
             let color = if c.ul == 0 { ink } else { rgba(resolve(c.ul, fg), 1.0) };
             let (y, t) = (f.underline_y, f.line);

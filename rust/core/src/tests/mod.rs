@@ -4,6 +4,7 @@ mod groups;
 mod history;
 mod layout;
 mod notify;
+mod places;
 mod pty;
 mod shell;
 mod snapshot;

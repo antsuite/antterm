@@ -5,6 +5,7 @@ mod git;
 mod groups;
 mod history;
 mod notify;
+mod places;
 mod wire;
 
 use antterm_core::cell::Cell;
@@ -637,6 +638,7 @@ fn write_config(c: &Config) -> AntBuf {
     w.str(&c.git_panel);
     w.str(&c.tab_position);
     w.str(&c.tab_groups);
+    w.str(&c.editor);
     w.opt(c.command.as_ref(), |w, s| w.str(s));
     w.opt(c.working_directory.as_ref(), |w, s| w.str(s));
     w.list(c.keybinds.iter(), |w, (k, a)| {

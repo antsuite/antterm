@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if failed > 0 { alert(failed == 1 ? "No se pudo reabrir la pestaña" : "No se pudieron reabrir \(failed) pestañas", reason + "\nSigue en el histórico.") }
     }
 
-    private func alert(_ title: String, _ text: String) {
+    func alert(_ title: String, _ text: String) {
         guard smokeDirectory == nil else { print("AVISO: \(title): \(text)"); return }
         let a = NSAlert(); a.messageText = title; a.informativeText = text
         if let w = current?.window { a.beginSheetModal(for: w) } else { a.runModal() }
@@ -257,7 +257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Atajo más corto asignado a la acción.
         let triggers = c.keybinds.filter { $0.value == action || ($0.value == action + ":1") }.keys
         if let t = triggers.min(by: { ($0.mods.count, $0.key == "=" ? 1 : 0, $0.key) < ($1.mods.count, $1.key == "=" ? 1 : 0, $1.key) }) {
-            (i.keyEquivalent, i.keyEquivalentModifierMask) = Shortcuts.menuKey(t)
+            // El menú se quedaría con la tecla también cuando es del programa, como en vim: esos los atiende la vista.
+            if !["next_error", "previous_error"].contains(action) { (i.keyEquivalent, i.keyEquivalentModifierMask) = Shortcuts.menuKey(t) }
         }
         return i
     }
@@ -298,10 +299,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return m
     }
     /// `card`: acciones de la tarjeta sobre la que se abre.
-    static func contextMenu(_ c: Config, card: [NSMenuItem] = []) -> NSMenu {
+    static func contextMenu(_ c: Config, card: [NSMenuItem] = [], file: [NSMenuItem] = []) -> NSMenu {
         let m = menu("", [("Copiar", "copy_to_clipboard"), ("Pegar", "paste_from_clipboard"), nil, ("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), nil,
                   ("Limpiar", "clear_screen"), ("Reiniciar terminal", "reset"), nil, ("Cerrar panel", "close_surface")], c)
         if !card.isEmpty { for (i, item) in ([.separator()] + card).enumerated() { m.insertItem(item, at: 2 + i) } }
+        if !file.isEmpty { for (i, item) in (file + [.separator()]).enumerated() { m.insertItem(item, at: i) } }
         return m
     }
     private func buildMenus() {
@@ -317,7 +319,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                                   ("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history"), nil, ("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), nil,
                                   ("Cerrar panel", "close_surface"), ("Cerrar pestaña", "close_tab"), ("Cerrar ventana", "close_window")], c))
         let edit = Self.menu("Edición", [("Copiar", "copy_to_clipboard"), ("Pegar", "paste_from_clipboard"), ("Seleccionar todo", "select_all"), nil,
-                                  ("Buscar…", "start_search"), ("Resultado siguiente", "navigate_search:next"), ("Resultado anterior", "navigate_search:previous")], c)
+                                  ("Buscar…", "start_search"), ("Resultado siguiente", "navigate_search:next"), ("Resultado anterior", "navigate_search:previous"), nil,
+                                  ("Error siguiente", "next_error"), ("Error anterior", "previous_error")], c)
         // Para los campos de texto del panel Git; en el terminal quedan desactivados.
         for (i, (title, sel, key)) in [("Deshacer", "undo:", "z"), ("Cortar", "cut:", "x")].enumerated() {
             edit.insertItem(NSMenuItem(title: title, action: Selector((sel)), keyEquivalent: key), at: i)

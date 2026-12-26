@@ -242,12 +242,15 @@ impl TerminalView {
         s.hover_button.set(shown.and_then(|p| self.button_at(t, p)).filter(|b| b.enabled).map(|b| b.action));
         let link = at.filter(|_| s.ctrl.get()).and_then(|p| self.cell_at(t, p));
         i.hover.set(link.and_then(|p| t.line(p.line)?.cells.get(p.col).map(|c| c.link)).unwrap_or(0));
-        s.on_link.set(link.is_some_and(|p| t.url_at(p).is_some()))
+        let url = link.and_then(|p| t.url_at(p));
+        s.on_link.set(url.is_some());
+        self.check_error(t);
+        self.point_at(link.filter(|_| url.is_none_or(|u| u.starts_with("file://"))).and_then(|p| t.place_at(p)))
     }
     fn wants_hand(&self) -> bool {
-        self.cards().hover_button.get().is_some() || self.cards().on_link.get()
+        self.cards().hover_button.get().is_some() || self.cards().on_link.get() || self.on_file()
     }
-    fn update_cursor(&self) {
+    pub(super) fn update_cursor(&self) {
         let hand = self.wants_hand();
         if self.cards().hand.replace(hand) != hand {
             self.set_cursor_from_name(Some(if hand { "pointer" } else { "text" }))
@@ -264,7 +267,7 @@ impl TerminalView {
                 s.typing.set(false)
             }
         }
-        let now = || (s.hover.get(), s.hover_button.get(), i.hover.get());
+        let now = || (s.hover.get(), s.hover_button.get(), i.hover.get(), self.on_file());
         let old = now();
         self.session().with(|t| self.update_cards(t));
         self.update_cursor();
@@ -322,10 +325,12 @@ impl TerminalView {
     // --- Acciones
 
     pub(super) fn deselect(&self) {
-        self.cards().selected.set(None)
+        self.cards().selected.set(None);
+        self.forget_error()
     }
     pub(super) fn select_card(&self, delta: isize) {
         self.stop_glide();
+        self.forget_error();
         let s = self.cards();
         s.selected.set(self.session().with(|t| {
             let next = t.step_card(s.selected.get(), delta);

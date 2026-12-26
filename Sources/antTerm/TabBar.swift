@@ -392,7 +392,7 @@ final class TabBar: NSView, NSTextFieldDelegate {
 private final class FlippedView: NSView { override var isFlipped: Bool { true } }
 
 /// Opción de menú con su acción.
-private final class BlockItem: NSMenuItem {
+final class BlockItem: NSMenuItem {
     private let run: () -> Void
     init(_ title: String, _ run: @escaping () -> Void) {
         self.run = run
