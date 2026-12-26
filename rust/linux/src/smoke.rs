@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 mod cards;
+mod files;
 mod history;
 mod notify;
 mod tabs;
@@ -84,12 +85,23 @@ pub fn prepare() {
 
 pub fn start(app: Rc<App>, dir: String) {
     ui::AUTO_ANSWER.with_borrow_mut(|a| *a = Some("feature/prueba".into()));
+    // Si la prueba se rompe o se queda sin ventanas, la app saldría como si todo hubiera ido bien.
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        hook(p);
+        std::process::exit(101)
+    }));
+    app.gtk.connect_shutdown(|_| {
+        println!("✗ la app terminó antes que la prueba");
+        std::process::exit(1)
+    });
     let t = Rc::new(Test { app, dir, mode: Cell::default(), ok: Cell::new(0), bad: Cell::new(0) });
     glib::spawn_future_local(async move {
         std::fs::create_dir_all(&t.dir).unwrap();
         terminal(&t, false).await;
         git(&t).await;
         cards::cards(&t).await;
+        files::files(&t).await;
         tabs::tabs(&t).await;
         tabs::groups(&t).await;
         history::history(&t).await;

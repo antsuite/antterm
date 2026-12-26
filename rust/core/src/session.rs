@@ -2,6 +2,7 @@
 use crate::branches::Branches;
 use crate::git::head;
 use crate::input::KeyInput;
+use crate::places::{self, FilePlace};
 use crate::shell;
 use crate::terminal::{Event, Terminal};
 use std::collections::HashMap;
@@ -251,17 +252,18 @@ impl Session {
     }
 
     fn read_loop(&self, h: &impl SessionHandler, exited: RawFd, lookup: impl Fn(&Path) -> Option<String> + Send + 'static) {
-        let mut branches = Branches::new(lookup);
+        let mut branches = Branches::new(move |d: &String| lookup(Path::new(d)));
+        let mut errors = Branches::new(|v: &Vec<FilePlace>| places::errors(v, None).len());
         let mut buf = vec![0u8; 1 << 16];
         let mut deadline: Option<Instant> = None;
         // Falta mirar si el shell se quedó esperando sin avisar del final del comando.
         let mut check = false;
         loop {
             // Tras la salida: se vacía lo pendiente, como mucho un segundo.
-            let [data, exit, found] = match deadline {
-                None => poll([(self.fd.as_raw_fd(), libc::POLLIN), (exited, libc::POLLIN), (branches.fd(), libc::POLLIN)], if check { 100 } else { -1 }),
+            let [data, exit, found, counted] = match deadline {
+                None => poll([(self.fd.as_raw_fd(), libc::POLLIN), (exited, libc::POLLIN), (branches.fd(), libc::POLLIN), (errors.fd(), libc::POLLIN)], if check { 100 } else { -1 }),
                 Some(d) if Instant::now() > d => return,
-                Some(_) => poll([(self.fd.as_raw_fd(), libc::POLLIN), (-1, 0), (-1, 0)], 30),
+                Some(_) => poll([(self.fd.as_raw_fd(), libc::POLLIN), (-1, 0), (-1, 0), (-1, 0)], 30),
             };
             if exit != 0 {
                 deadline = Some(Instant::now() + Duration::from_secs(1))
@@ -271,6 +273,12 @@ impl Session {
                 // Sin `any`: hay que guardarlas todas.
                 let changed = self.with(|t| v.into_iter().fold(false, |any, ((id, dir), b)| t.set_branch(id, &dir, b) || any));
                 if changed {
+                    h.output()
+                }
+            }
+            if counted != 0 {
+                let v = errors.found();
+                if self.with(|t| v.into_iter().fold(false, |any, ((id, _), n)| t.set_errors(id, n) || any)) {
                     h.output()
                 }
             }
@@ -297,14 +305,15 @@ impl Session {
             while self.waiting.load(Ordering::SeqCst) > 0 {
                 std::thread::yield_now()
             }
-            let (events, responses, lookups, running) = {
+            let (events, responses, lookups, failed, running) = {
                 let mut t = self.terminal.lock().unwrap();
                 t.feed(&buf[..n as usize]);
-                (t.take_events(), t.take_responses(), t.take_lookups(), t.is_running())
+                (t.take_events(), t.take_responses(), t.take_lookups(), t.take_failed(), t.is_running())
             };
             check = running;
             self.queue(responses);
             branches.request(lookups);
+            errors.request(failed);
             for e in events {
                 h.event(e)
             }

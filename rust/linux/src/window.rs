@@ -215,6 +215,10 @@ impl Tab {
                     }
                 }
                 ViewEvent::Cleared => t.app().iter().for_each(|a| a.recorder.flush(&t)),
+                ViewEvent::Run(command, directory) => {
+                    t.active.replace(v.clone());
+                    t.split_with(Direction::Right, Launch { directory, command: Some(command), ..Default::default() })
+                }
                 ViewEvent::Notice(e) => t.app().iter().for_each(|a| a.notifier.handle(a, &t, v, e.clone())),
                 ViewEvent::Exited => {
                     // Si el shell falló al abrir, la fijada queda para la próxima vez.
@@ -353,9 +357,14 @@ impl Tab {
         self.panel.set_visible(show)
     }
     fn split(self: &Rc<Self>, d: Direction) {
+        self.split_with(d, Launch::default())
+    }
+    /// En la carpeta del panel activo, si no se dice otra.
+    fn split_with(self: &Rc<Self>, d: Direction, l: Launch) {
         let v = self.active();
         self.splits.set_zoomed(None);
-        match TerminalView::new(v.config(), Launch { directory: v.session().working_directory(), font_size: Some(v.font_size()), ..Default::default() }) {
+        let directory = l.directory.or_else(|| v.session().working_directory());
+        match TerminalView::new(v.config(), Launch { directory, font_size: Some(v.font_size()), ..l }) {
             Ok(n) => {
                 self.add(&n);
                 self.splits.edit(|t| t.split(v.id(), n.id(), d));

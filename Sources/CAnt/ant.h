@@ -153,6 +153,14 @@ double ant_history_wait(size_t bytes); // segundos
 AntBuf ant_history_runs(const uint8_t *_Nullable p, size_t n, const AntColors *c, size_t last_lines);
 AntBuf ant_history_label(uint8_t kind, int64_t t); // 0 día, 1 hora, 2 nota
 
+// Rutas de archivo y editor (rust/ffi/src/places.rs)
+AntBuf ant_term_place(const AntTerminal *t, int64_t line, int64_t col);
+AntBuf ant_term_card_places(const AntTerminal *t, uint32_t card);
+int64_t ant_term_error_card(const AntTerminal *t, int64_t selected); // -1, ninguna
+AntBuf ant_file_resolve(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_file_errors(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_editor_open(const uint8_t *_Nullable p, size_t n);
+
 // Grupos, repositorio y peso de la fuente (rust/ffi/src/groups.rs)
 AntBuf ant_groups_arrange(const uint8_t *_Nullable p, size_t n);
 AntBuf ant_groups_drop(const uint8_t *_Nullable p, size_t n);

@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod cards;
+mod files;
 
 pub enum ViewEvent {
     Action(String),
@@ -24,6 +25,8 @@ pub enum ViewEvent {
     Exited,
     /// El usuario borró la pantalla.
     Cleared,
+    /// Un editor de terminal, en esa carpeta: se abre en un panel nuevo.
+    Run(Vec<String>, Option<String>),
     /// Acabó un comando o un programa pide un aviso.
     Notice(Event),
 }
@@ -141,6 +144,7 @@ pub struct ViewImp {
     glide: RefCell<Option<gtk::TickCallbackId>>,
     hover: Cell<u16>,
     cards: cards::Cards,
+    files: files::Files,
     // Búsqueda
     overlay: glib::WeakRef<gtk::Overlay>,
     search: RefCell<Option<SearchBar>>,
@@ -388,7 +392,8 @@ impl TerminalView {
         let grid = (fit(w, c.padding_x, cw).max(2), fit(h, c.padding_y, ch).max(1));
         if grid != i.grid.get() {
             i.grid.set(grid);
-            i.matches.borrow_mut().clear()
+            i.matches.borrow_mut().clear();
+            self.forget_files()
         }
         let px = (f.cw as usize, f.ch as usize);
         if self.session().with(|t| (t.cols(), t.rows()) != grid || t.cell_pixels != px) {
@@ -475,6 +480,8 @@ impl TerminalView {
             }
             let (view, screen) = (t.layout(), t.first_abs() + t.scrollback_count());
             let hit = i.matches.borrow().get(i.match_index.get()).map(|m| Selection::new(m.start, m.end));
+            let (under, error) = self.file_marks();
+            let hit = hit.or(error);
             let cursor = view.cursor.filter(|_| t.modes().cursor_visible && preedit.is_empty() && (i.blink_on.get() || !focused))
                 .map(|c| (c.0 as usize, if focused { CursorKind::Shape(t.cursor_style().0) } else { CursorKind::Hollow }));
             for r in &view.rows {
@@ -483,16 +490,16 @@ impl TerminalView {
                     let (a, b) = t.selected_columns(&s?, r.line)?;
                     Some((a.saturating_sub(r.from), b.checked_sub(r.from)?))
                 };
-                let (selection, hit, cols) = (columns(t.selection), columns(hit), r.to.saturating_sub(r.from));
+                let (selection, hit, under, cols) = (columns(t.selection), columns(hit), columns(under), r.to.saturating_sub(r.from));
                 let cursor = cursor.filter(|_| r.line == screen + t.cursor_y());
                 let cells = &line.cells[r.from.min(line.cells.len())..];
                 let cells = &cells[..cols.min(cells.len())];
                 let row = rows.entry(r.line).or_insert_with(|| Row { key: RowKey::default(), node: None, dirty: true });
                 let k = &mut row.key;
-                if k.cells != cells || (k.cols, k.selection, k.hit, k.cursor) != (cols, selection, hit, cursor) {
+                if k.cells != cells || (k.cols, k.selection, k.hit, k.under, k.cursor) != (cols, selection, hit, under, cursor) {
                     k.cells.clear();
                     k.cells.extend_from_slice(cells);
-                    (k.cols, k.selection, k.hit, k.cursor) = (cols, selection, hit, cursor);
+                    (k.cols, k.selection, k.hit, k.under, k.cursor) = (cols, selection, hit, under, cursor);
                     row.dirty = true
                 }
             }
@@ -714,7 +721,12 @@ impl TerminalView {
         let _ = i.compose.set(compose);
 
         let k = gtk::EventControllerKey::new();
-        k.connect_key_pressed(glib::clone!(#[weak(rename_to = v)] self, #[upgrade_or] glib::Propagation::Proceed, move |c, key, _, _| {
+        // La propia tecla llega con el estado de antes de pulsarla o soltarla.
+        let ctrl = |k| matches!(k, gdk::Key::Control_L | gdk::Key::Control_R);
+        k.connect_key_pressed(glib::clone!(#[weak(rename_to = v)] self, #[upgrade_or] glib::Propagation::Proceed, move |c, key, _, state| {
+            if ctrl(key) {
+                v.pointer_stays(state | gdk::ModifierType::CONTROL_MASK)
+            }
             match c.current_event().and_then(|e| e.downcast::<gdk::KeyEvent>().ok()) {
                 Some(e) if !e.is_modifier() => v.key_down(key, &e),
                 _ => glib::Propagation::Proceed,
@@ -722,6 +734,9 @@ impl TerminalView {
         }));
         k.connect_key_released(glib::clone!(#[weak(rename_to = v)] self, move |c, key, code, state| {
             v.imp().pressed.borrow_mut().remove(&code);
+            if ctrl(key) {
+                v.pointer_stays(state - gdk::ModifierType::CONTROL_MASK)
+            }
             if v.imp().cards.kept_key.get() == Some(code) {
                 return v.imp().cards.kept_key.set(None);
             }
@@ -837,7 +852,11 @@ impl TerminalView {
         let (code, m) = (e.keycode(), mods_of(e.modifier_state()));
         let translated = self.translate(keyval, code, e.layout());
         // Los atajos de las tarjetas solo lo son donde las hay: en la vista clásica o con vim, la tecla es del programa.
-        let ours = |a: &String| !matches!(a.as_str(), "previous_command" | "next_command") || self.session().with(|t| t.cards_active());
+        let ours = |a: &String| match a.as_str() {
+            "previous_command" | "next_command" => self.session().with(|t| t.cards_active()),
+            "previous_error" | "next_error" => self.error_card().is_some(),
+            _ => true,
+        };
         if let Some(a) = translated.and_then(|(k, s)| shortcut(&self.config(), k, m, s)).filter(ours) {
             self.emit(ViewEvent::Action(a));
             return Stop;
@@ -848,6 +867,12 @@ impl TerminalView {
         self.restart_blink();
         self.hide_buttons();
         let had_preedit = !i.preedit.borrow().is_empty();
+        if let (Some((k, _)), 0, false) = (translated, m, had_preedit) {
+            if self.error_key(k) {
+                i.cards.kept_key.set(Some(code));
+                return Stop;
+            }
+        }
         if let (Some((Key::Escape, _)), 0, false, Some(id)) = (translated, m, had_preedit, self.selected_card()) {
             self.deselect();
             self.queue_draw();
@@ -974,7 +999,15 @@ impl TerminalView {
         self.stop_glide();
         i.pointer.set(p);
         if button == 1 && s.contains(gdk::ModifierType::CONTROL_MASK) {
-            if let Some(u) = self.session().with(|t| t.url_at(self.cell_at(t, p)?)) {
+            let (url, place) = self.session().with(|t| self.cell_at(t, p).map_or((None, None), |c| (t.url_at(c), t.place_at(c))));
+            // Un enlace a un archivo de este equipo se abre en el editor, si existe.
+            if let Some(u) = url.as_ref().filter(|u| !u.starts_with("file://")) {
+                return self.open_url(u);
+            }
+            if place.is_some_and(|p| self.click_file(p, url.clone())) {
+                return;
+            }
+            if let Some(u) = url {
                 return self.open_url(&u);
             }
         }
@@ -1239,8 +1272,8 @@ impl TerminalView {
         self.imp().glide.replace(Some(id));
     }
     fn context_menu(&self, p: (f64, f64)) {
-        let items = self.card_items(p);
-        let m = gtk::PopoverMenu::from_model(Some(&ui::context_menu(&self.config(), &items)));
+        let (items, file) = (self.card_items(p), self.file_items(p));
+        let m = gtk::PopoverMenu::from_model(Some(&ui::context_menu(&self.config(), &items, file)));
         for (title, _, reason) in items {
             ui::explain(m.upcast_ref(), title, reason)
         }
@@ -1328,6 +1361,8 @@ impl TerminalView {
             "text" => self.send_text(&unescape(arg)),
             "previous_command" => self.select_card(-1),
             "next_command" => self.select_card(1),
+            "previous_error" => self.step_error(-1),
+            "next_error" => self.step_error(1),
             "start_search" => self.start_search(),
             "navigate_search" => self.navigate(if arg == "previous" { 1 } else { -1 }),
             _ => return false,

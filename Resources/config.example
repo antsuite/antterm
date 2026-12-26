@@ -34,6 +34,10 @@
 # command = /bin/zsh -l
 # working-directory = ~
 
+# Editor que abre las rutas de archivo (⌘clic) y los errores (⌘E y ⌘⇧E): auto (el primero instalado), code, cursor, zed,
+# subl, idea, nvim, vim… o una orden con {file}, {line} y {column}. Los de terminal se abren en un panel.
+# editor = auto
+
 # Tarjetas de comandos: cada comando con su salida, su resultado y botones para copiar o repetir. ⌘↑ y ⌘↓ pasan de una a otra;
 # donde no hay tarjetas, esas teclas llegan al programa.
 # Con zsh, bash 4.4 o posterior (no el de macOS) o fish 4, sin `command` y, en zsh y bash, sin una trampa DEBUG. Con false, la vista clásica.
@@ -68,6 +72,6 @@
 # Consultar en GitHub la PR de la rama actual mediante gh
 # git-pull-requests = true
 
-# keybind = cmd+shift+e=equalize_splits
+# keybind = cmd+ctrl+e=equalize_splits
 # keybind = cmd+k=unbind
 # keybind = cmd+alt+p=previous_command

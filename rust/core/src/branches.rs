@@ -1,40 +1,38 @@
-//! Busca la rama de cada tarjeta en un hilo propio: el disco puede tardar o no responder nunca.
+//! Busca datos de cada tarjeta en un hilo propio, como su rama o sus errores: el disco puede tardar o no responder nunca.
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 
 /// Con una búsqueda parada solo se guardan las peticiones más recientes.
 const MAX_PENDING: usize = 16;
 
-/// Tarjeta y carpeta.
-type Request = (u32, String);
-#[derive(Default)]
-struct Queue {
-    pending: VecDeque<Request>,
+/// Tarjeta y lo que hay que buscar: para la rama, su carpeta.
+type Request<P> = (u32, P);
+struct Queue<P> {
+    pending: VecDeque<Request<P>>,
     closed: bool,
 }
-struct Worker {
-    queue: Arc<(Mutex<Queue>, Condvar)>,
-    found: Receiver<(Request, Option<String>)>,
+struct Worker<P, T> {
+    queue: Arc<(Mutex<Queue<P>>, Condvar)>,
+    found: Receiver<(Request<P>, T)>,
     /// Se puede leer cuando hay resultados. El otro extremo se guarda para que no se cierre antes de tiempo.
     wake: (UnixStream, UnixStream),
 }
 /// Lo usa solo el hilo lector. Al soltarlo, el hilo de búsqueda acaba en cuanto el disco se lo permite.
-pub(crate) struct Branches<F> {
+pub(crate) struct Branches<F, P, T> {
     /// Hasta que hace falta el hilo.
     lookup: Option<F>,
-    worker: Option<Worker>,
+    worker: Option<Worker<P, T>>,
 }
-impl<F: Fn(&Path) -> Option<String> + Send + 'static> Branches<F> {
+impl<F: Fn(&P) -> T + Send + 'static, P: Send + 'static, T: Send + 'static> Branches<F, P, T> {
     pub fn new(lookup: F) -> Self {
         Branches { lookup: Some(lookup), worker: None }
     }
     /// No espera nunca al disco.
-    pub fn request(&mut self, v: Vec<Request>) {
+    pub fn request(&mut self, v: Vec<Request<P>>) {
         if v.is_empty() {
             return;
         }
@@ -48,20 +46,20 @@ impl<F: Fn(&Path) -> Option<String> + Send + 'static> Branches<F> {
         w.queue.1.notify_one()
     }
 }
-impl<F> Branches<F> {
+impl<F, P, T> Branches<F, P, T> {
     /// Descriptor que avisa de resultados; negativo si aún no hay hilo.
     pub fn fd(&self) -> RawFd {
         self.worker.as_ref().map_or(-1, |w| w.wake.0.as_raw_fd())
     }
-    pub fn found(&self) -> Vec<(Request, Option<String>)> {
+    pub fn found(&self) -> Vec<(Request<P>, T)> {
         let Some(w) = &self.worker else { return Vec::new() };
         // Primero el aviso: un resultado posterior vuelve a avisar.
         let _ = (&w.wake.0).read(&mut [0; 64]);
         w.found.try_iter().collect()
     }
 }
-impl Worker {
-    fn start(lookup: impl Fn(&Path) -> Option<String> + Send + 'static) -> io::Result<Worker> {
+impl<P: Send + 'static, T: Send + 'static> Worker<P, T> {
+    fn start(lookup: impl Fn(&P) -> T + Send + 'static) -> io::Result<Self> {
         let wake = UnixStream::pair()?;
         wake.0.set_nonblocking(true)?;
         wake.1.set_nonblocking(true)?;
@@ -69,9 +67,9 @@ impl Worker {
         // que no lo ignore, como la de Mac.
         let (reader, mut signal) = (wake.0.try_clone()?, wake.1.try_clone()?);
         let (tx, found) = channel();
-        let queue = Arc::<(Mutex<Queue>, Condvar)>::default();
+        let queue = Arc::new((Mutex::new(Queue { pending: VecDeque::new(), closed: false }), Condvar::new()));
         let shared = queue.clone();
-        std::thread::Builder::new().name("rama-git".into()).spawn(move || {
+        std::thread::Builder::new().name("tarjetas".into()).spawn(move || {
             let _reader = reader;
             loop {
                 let request = {
@@ -86,8 +84,8 @@ impl Worker {
                         q = shared.1.wait(q).unwrap()
                     }
                 };
-                let branch = lookup(Path::new(&request.1));
-                if tx.send((request, branch)).is_err() {
+                let result = lookup(&request.1);
+                if tx.send((request, result)).is_err() {
                     return;
                 }
                 let _ = signal.write(&[0]);
@@ -96,7 +94,7 @@ impl Worker {
         Ok(Worker { queue, found, wake })
     }
 }
-impl Drop for Worker {
+impl<P, T> Drop for Worker<P, T> {
     fn drop(&mut self) {
         self.queue.0.lock().unwrap().closed = true;
         self.queue.1.notify_one()

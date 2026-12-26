@@ -42,7 +42,7 @@ La firma es ad hoc: sirve para este Mac, no para distribuir la app. Los scripts 
 - **Unicode:** caracteres anchos, acentos combinados, emoji ZWJ, banderas y tonos de piel. Marcos, bloques, braille y Powerline se dibujan a medida.
 - **Programas interactivos:** ratón (X10, 1000/1002/1003, SGR, píxeles), pegado delimitado, foco, salida sincronizada, protocolo de teclado Kitty (parcial), hipervínculos OSC 8, colores OSC 4/10/11/12 y copia OSC 52.
 - **Historial:** 10 000 líneas por defecto, recomposición al cambiar el ancho y búsqueda.
-- **Interfaz:** ventanas, [pestañas](#pestañas) que se agrupan, fijan, colorean y renombran, [histórico](#histórico) para reabrir lo cerrado, [avisos](#avisos) al acabar un comando largo, divisiones anidadas y redimensionables, ampliar panel, arrastrar archivos, copiar/pegar, selección por palabra, línea o rectángulo (⌥).
+- **Interfaz:** ventanas, [pestañas](#pestañas) que se agrupan, fijan, colorean y renombran, [histórico](#histórico) para reabrir lo cerrado, [avisos](#avisos) al acabar un comando largo, [rutas de archivo](#errores-con-clic) que se abren en tu editor, divisiones anidadas y redimensionables, ampliar panel, arrastrar archivos, copiar/pegar, selección por palabra, línea o rectángulo (⌥).
 
 ### Tarjetas de comandos
 
@@ -89,6 +89,26 @@ En fish, además:
 - Las tarjetas dependen de las marcas que fish 4 envía por su cuenta al dibujar el prompt. Si una versión no las envía, se usa la vista clásica.
 - «Repetir» puede quedar desactivado en un prompt cuya última línea cambia mientras se ve, como los que consultan Git aparte. Vuelve con el primero que no cambie.
 - Lo que escriban tus funciones de los eventos `fish_prompt` y `fish_postexec` cuenta como salida del comando anterior.
+
+### Errores con clic
+
+Las rutas de archivo que escriben los compiladores, los linters y las pruebas llevan a su línea en tu editor.
+
+- **Con el ratón:** con ⌘ pulsado, la ruta bajo el puntero se subraya si el archivo existe, y un clic la abre. El menú contextual ofrece «Abrir en el editor», «Copiar ruta» y «Mostrar en Finder».
+- **Con el teclado:** ⌘E y ⌘⇧E recorren los errores de la tarjeta seleccionada o, si no hay ninguna, del último comando que falló y los tiene. Intro abre el resaltado; Escape, o escribir, lo deja. Cada línea de código sale una vez, y las de dependencias (`node_modules`, `site-packages`, Cargo, Go) se saltan, aunque se pueden abrir con un clic.
+- La cabecera de un comando que falla dice cuántos sitios señala: «Error 1 · 3 ubicaciones».
+
+Reconoce `ruta:42:7`, `ruta:42`, `ruta(42,7)`, `File "ruta", line 42`, los enlaces `file://` y la salida de ESLint, que pone la ruta encima de sus errores. Las rutas relativas se buscan desde la carpeta donde se ejecutó el comando hacia arriba, hasta la raíz del repositorio. Las que llevan espacios, solo entre comillas.
+
+El editor se elige con `editor`:
+
+| Valor | Qué hace |
+|---|---|
+| `auto` | De serie. El primero instalado: VS Code, Cursor, Zed, Antigravity, Windsurf, Sublime Text, uno de JetBrains, Neovim o Vim |
+| `code`, `cursor`, `zed`, `subl`, `idea`, `nvim`, `vim`… | Ese editor |
+| `mi-editor +{line} {file}` | Tu orden, con `{file}`, `{line}` y `{column}` |
+
+Los editores de terminal se abren en un panel a la derecha, en la carpeta del comando. No interviene ningún shell: la ruta llega al editor como un solo argumento. Nada se abre sin un clic o Intro, y en las tarjetas de `ssh` y `mosh` no se ofrecen rutas, porque son de otra máquina. El teclado necesita las tarjetas; el ratón funciona también en la vista clásica.
 
 ### Pestañas
 
@@ -176,6 +196,8 @@ Fetch, pull, push y la creación de PR solo ocurren si los pides. La única cons
 | Mostrar u ocultar el panel Git | ⌘⌥G |
 | Buscar; más antiguo / más reciente | ⌘F; ⌘G / ⌘⇧G |
 | Tarjeta anterior / siguiente | ⌘↑ / ⌘↓ |
+| Error siguiente / anterior | ⌘E / ⌘⇧E |
+| Abrir un enlace o un archivo | ⌘clic |
 | Tamaño de letra | ⌘+ / ⌘− / ⌘0 |
 | Limpiar pantalla e historial | ⌘K |
 | Abrir / recargar configuración | ⌘, / ⌘⇧, |
@@ -192,7 +214,7 @@ font-size = 14
 theme = light:ant-light,dark:ant-dark
 cursor-style = bar
 macos-option-as-alt = left
-keybind = cmd+shift+e=equalize_splits
+keybind = cmd+ctrl+e=equalize_splits
 ```
 
 `font-family` admite una familia o una familia con su peso (`Fira Code Light`). Si no está instalada, se usa la del sistema y antTerm avisa al arrancar.
@@ -231,13 +253,13 @@ El panel Git ejecuta el `git` instalado en una cola aparte, sin pasar por un she
 Tools/test.sh
 ```
 
-Primero pasa las 263 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 95 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 280 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 95 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 495 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos) y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 530 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos) y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Última medición de referencia (M3 Pro): `seq 1 400000` en 0,5 s. Preparar un fotograma de 100×60 con 10 tarjetas cuesta 0,026 ms de CPU con líneas cortas, como las de `seq`, y de 0,045 a 0,050 ms con líneas largas, como las de `ls -l`. No se ha comparado con Ghostty.
 
@@ -320,6 +342,8 @@ El nombre `antterm` debe figurar también en los argumentos de `outputs`. Con un
 | Mostrar u ocultar el panel Git | Ctrl+Mayús+G |
 | Buscar | Ctrl+Mayús+F |
 | Tarjeta anterior / siguiente | Ctrl+Mayús+↑ / Ctrl+Mayús+↓ |
+| Error siguiente / anterior | Ctrl+Mayús+J / Ctrl+Alt+J |
+| Abrir un enlace o un archivo | Ctrl+clic |
 | Tamaño de letra | Ctrl++ / Ctrl+− / Ctrl+0 |
 | Limpiar pantalla e historial | Ctrl+Mayús+K |
 | Pantalla completa | F11 |
@@ -347,9 +371,9 @@ Tools/test-linux.sh
 
 Necesita Podman. La primera vez crea una imagen a partir de `rust:slim` con paquetes de Debian ([linux/Containerfile](linux/Containerfile)). Ejecuta tres grupos y guarda capturas en `build/pruebas-linux`:
 
-- **Motor:** 274 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
-- **App por dentro:** 625 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), divisiones y panel Git, con repositorios temporales y un `gh` simulado.
-- **Teclado y ratón:** 131 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
+- **Motor:** 291 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
+- **App por dentro:** 651 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), divisiones y panel Git, con repositorios temporales y un `gh` simulado.
+- **Teclado y ratón:** 139 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
 
 Para construir el paquete Nix en un contenedor y pasar los dos últimos grupos con el resultado (capturas en `build/pruebas-nix`):
 

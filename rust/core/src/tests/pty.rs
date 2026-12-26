@@ -358,9 +358,9 @@ fn cerrar_durante_una_busqueda_no_mata_la_app() {
     let runs = Arc::new(AtomicUsize::new(0));
     for i in 0..5000 {
         let n = runs.clone();
-        let mut b = crate::branches::Branches::new(move |p: &Path| {
+        let mut b = crate::branches::Branches::new(move |p: &String| {
             n.fetch_add(1, Ordering::SeqCst);
-            name(p)
+            name(Path::new(p))
         });
         b.request(vec![(i, "/a".into())]);
         // Se cierra en momentos distintos de la búsqueda.

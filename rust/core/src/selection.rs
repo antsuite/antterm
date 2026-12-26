@@ -60,7 +60,7 @@ fn lower(c: char) -> char {
 
 impl Terminal {
     /// Carácter y posición de cada celda de una línea lógica (uniendo saltos automáticos).
-    fn logical_line(&self, n: usize) -> Option<(Vec<(char, GridPoint)>, usize, usize)> {
+    pub(crate) fn logical_line(&self, n: usize) -> Option<(Vec<(char, GridPoint)>, usize, usize)> {
         self.line(n)?;
         let (mut a, mut b) = (n, n);
         let wraps = |l: Option<&Line>| l.is_some_and(|l| l.wrapped);

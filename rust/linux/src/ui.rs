@@ -439,7 +439,7 @@ pub fn menu(c: &Config, sections: &[&[(&str, &str)]]) -> gio::Menu {
     m
 }
 /// `card`: título y acción, del grupo `card`, de lo que se puede hacer con la tarjeta bajo el ratón.
-pub fn context_menu(c: &Config, card: &[(&str, &str, Option<&str>)]) -> gio::Menu {
+pub fn context_menu(c: &Config, card: &[(&str, &str, Option<&str>)], file: bool) -> gio::Menu {
     let m = menu(c, &[
         &[("Copiar", "copy_to_clipboard"), ("Pegar", "paste_from_clipboard")],
         &[("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down")],
@@ -450,6 +450,11 @@ pub fn context_menu(c: &Config, card: &[(&str, &str, Option<&str>)]) -> gio::Men
         let part = gio::Menu::new();
         card.iter().for_each(|(title, action, _)| part.append(Some(title), Some(&format!("card.{action}"))));
         m.insert_section(1, None, &part)
+    }
+    if file {
+        let part = gio::Menu::new();
+        [("Abrir en el editor", "open"), ("Copiar ruta", "copy-path"), ("Abrir carpeta", "reveal")].iter().for_each(|(t, a)| part.append(Some(t), Some(&format!("file.{a}"))));
+        m.insert_section(0, None, &part)
     }
     m
 }
@@ -469,7 +474,7 @@ pub fn main_menu(c: &Config) -> gio::Menu {
         &[("Nueva ventana", "new_window"), ("Nueva pestaña", "new_tab")],
         &[("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history")],
         &[("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), ("Ampliar panel", "toggle_split_zoom"), ("Igualar paneles", "equalize_splits")],
-        &[("Buscar…", "start_search"), ("Panel Git", "toggle_git_panel"), ("Limpiar", "clear_screen"), ("Pantalla completa", "toggle_fullscreen")],
+        &[("Buscar…", "start_search"), ("Error siguiente", "next_error"), ("Error anterior", "previous_error"), ("Panel Git", "toggle_git_panel"), ("Limpiar", "clear_screen"), ("Pantalla completa", "toggle_fullscreen")],
         &[("Aumentar texto", "increase_font_size"), ("Reducir texto", "decrease_font_size"), ("Tamaño original", "reset_font_size")],
         &[("Abrir configuración", "open_config"), ("Recargar configuración", "reload_config")],
     ]);
