@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             DispatchQueue.main.async { self?.tabs.flatMap(\.panes).forEach { $0.appearanceChanged() } }
         }
         if let dir = smokeDirectory { SmokeTest(dir).run(); return }
+        notifier.start()
         startHistory()
         loadPinned()
         perform("new_window")
@@ -30,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.activate()
         showErrors()
     }
+    func applicationDidBecomeActive(_ n: Notification) { windows.forEach { notifier.seen($0.current) } } // puede llegar después que el teclado a la ventana
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows v: Bool) -> Bool { if !v { perform("new_window") }; return true }
     func applicationSupportsSecureRestorableState(_ a: NSApplication) -> Bool { true }
@@ -44,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if !quitting { recorder.close(tabs, byApp: true) }
         tabsChanged(); quitting = true // al terminar sus shells, las fijadas no se olvidan
+        notifier.finish()
         tabs.flatMap(\.panes).forEach { $0.shutdown() }
         return .terminateNow
     }
@@ -56,6 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var historyIsKey: Bool { history?.window.map { (testKeyWindow ?? NSApp.keyWindow) === $0 } ?? false }
     /// Lo que no actúa sobre un terminal concreto.
     private static let general: Set = ["new_window", "new_tab", "reopen_tab", "reopen_session", "show_history", "quit", "open_config", "reload_config"]
+
+    let notifier = Notifier()
 
     // MARK: Pestañas fijadas
 
@@ -212,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         windows.forEach { $0.apply(c, old: old) }
         tabs.flatMap(\.panes).forEach { $0.apply(c) }
         if c.tabHistory != old.tabHistory || c.tabHistoryDays != old.tabHistoryDays || c.tabHistorySize != old.tabHistorySize { recorder.apply(c, tabs: tabs); tabsChanged() }
+        notifier.apply(c)
         showErrors()
     }
     private func showErrors() {

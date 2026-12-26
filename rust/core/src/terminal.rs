@@ -5,6 +5,7 @@ use crate::parser::ParserState;
 use crate::selection::{GridPoint, Selection};
 use crate::unicode_tables::{EMOJI, EMOJI_MODIFIER_BASE};
 use std::collections::HashMap;
+use crate::notify::Finished;
 use std::time::Instant;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +15,10 @@ pub enum Event {
     Clipboard(String),
     WorkingDirectory(String),
     ColorsChanged,
+    /// Acabó un comando; lo dice el shell, así que solo con tarjetas.
+    Finished(Finished),
+    /// Un programa pide un aviso; ya limpio.
+    Notify { title: Option<String>, body: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,9 +223,19 @@ impl Terminal {
     }
 
     pub(crate) fn emit(&mut self, e: Event) {
-        if self.events.len() < 256 {
-            self.events.push(e)
+        // Una avalancha no crece sin límite, pero ni el final de un comando ni el último aviso pedido se pierden.
+        if self.events.len() >= 256 {
+            match e {
+                Event::Finished(_) => {}
+                Event::Notify { .. } => {
+                    if let Some(i) = self.events.iter().rposition(|e| matches!(e, Event::Notify { .. })) {
+                        self.events.remove(i);
+                    }
+                }
+                _ => return,
+            }
         }
+        self.events.push(e)
     }
     pub(crate) fn respond(&mut self, s: &str) {
         if self.responses.len() < 1 << 20 {

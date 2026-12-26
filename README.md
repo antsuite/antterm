@@ -42,7 +42,7 @@ La firma es ad hoc: sirve para este Mac, no para distribuir la app. Los scripts 
 - **Unicode:** caracteres anchos, acentos combinados, emoji ZWJ, banderas y tonos de piel. Marcos, bloques, braille y Powerline se dibujan a medida.
 - **Programas interactivos:** ratón (X10, 1000/1002/1003, SGR, píxeles), pegado delimitado, foco, salida sincronizada, protocolo de teclado Kitty (parcial), hipervínculos OSC 8, colores OSC 4/10/11/12 y copia OSC 52.
 - **Historial:** 10 000 líneas por defecto, recomposición al cambiar el ancho y búsqueda.
-- **Interfaz:** ventanas, [pestañas](#pestañas) que se fijan, colorean y renombran, [histórico](#histórico) para reabrir lo cerrado, divisiones anidadas y redimensionables, ampliar panel, arrastrar archivos, copiar/pegar, selección por palabra, línea o rectángulo (⌥).
+- **Interfaz:** ventanas, [pestañas](#pestañas) que se fijan, colorean y renombran, [histórico](#histórico) para reabrir lo cerrado, [avisos](#avisos) al acabar un comando largo, divisiones anidadas y redimensionables, ampliar panel, arrastrar archivos, copiar/pegar, selección por palabra, línea o rectángulo (⌥).
 
 ### Tarjetas de comandos
 
@@ -119,6 +119,23 @@ Elegir la posición en el menú cambia solo esa línea de tu configuración. Si 
 ```ini
 keybind = cmd+shift+r=rename_tab
 ```
+
+### Avisos
+
+Cuando un comando que tardó 10 segundos o más acaba en una pestaña que no estás mirando, antTerm envía un aviso del sistema («✓ npm test», «Terminó · 2 min 14 s · web · ~/web») y deja una marca en la pestaña: ✓ si fue bien, ✗ si falló, ● si lo pidió un programa. Al pulsar el aviso se abre esa pestaña y ese panel. Al mirar la pestaña, la marca y el aviso se quitan.
+
+Se considera que la miras si es la elegida en la ventana activa, aunque el comando corra en otro panel de la misma pestaña. No se avisa si lo cortas con Ctrl+C. Con una sola pestaña, arriba y sin fijar, nombre ni color, no hay barra ni, por tanto, marca: solo el aviso.
+
+| Opción | De serie | |
+|---|---|---|
+| `command-notifications` | `true` | Avisar al acabar un comando |
+| `command-notifications-after` | `10` | Desde cuántos segundos, de 1 a 86400 |
+| `program-notifications` | `true` | Los que piden los programas |
+
+- **Al acabar un comando:** lo dice el shell, así que hace falta lo mismo que para las [tarjetas](#tarjetas-de-comandos): zsh, bash o fish con `command-cards = true`. Dentro de SSH o tmux cuenta la sesión entera. Si un programa a pantalla completa muere sin restaurarla (vim con la conexión SSH caída), el final no se detecta.
+- **Pedidos por programas:** con `OSC 9 ; texto` u `OSC 777 ; notify ; título ; texto`, también por SSH. Por ejemplo, `printf '\e]9;Listo\a'`. Uno cada 5 segundos por panel; si llegan más, se enseña el último.
+- **Permiso:** macOS lo pide con el primer aviso. Si lo niegas, queda la marca; se cambia en Ajustes ▸ Notificaciones. En Linux, GNOME exige tener instalado el archivo `.desktop` (lo hace `linux/install.sh`).
+- **Privacidad:** el aviso enseña el comando y la carpeta, también en la pantalla bloqueada si el sistema lo permite.
 
 ### Panel Git
 
@@ -198,13 +215,13 @@ El panel Git ejecuta el `git` instalado en una cola aparte, sin pasar por un she
 Tools/test.sh
 ```
 
-Primero pasa las 244 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 91 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Quince de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 252 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 93 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 362 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 392 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos) y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Última medición de referencia (M3 Pro): `seq 1 400000` en 0,5 s. Preparar un fotograma de 100×60 con 10 tarjetas cuesta 0,026 ms de CPU con líneas cortas, como las de `seq`, y de 0,045 a 0,050 ms con líneas largas, como las de `ls -l`. No se ha comparado con Ghostty.
 
@@ -215,8 +232,8 @@ Ghostty es mucho más maduro, completo y probado. antTerm no tiene:
 - ligaduras ni shaping de texto complejo (árabe, índicos) o bidireccional;
 - imágenes (Kitty, Sixel, iTerm2);
 - integración con `sudo` y `ssh`, ni mover el cursor del prompt con un clic. Al cambiar el ancho, un prompt largo puede dejar restos;
-- plegar tarjetas, avisar cuando acaba un comando largo ni guardarlas al cerrar;
-- terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, paleta de comandos, inspector, AppleScript, notificaciones de escritorio, entrada segura de teclado ni revivir los programas de una sesión anterior;
+- plegar tarjetas ni guardarlas al cerrar;
+- terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, paleta de comandos, inspector, AppleScript, entrada segura de teclado ni revivir los programas de una sesión anterior;
 - catálogo de temas (solo hay tres), desenfoque de fondo, actualizaciones ni notarización;
 - versión para Windows.
 
@@ -234,7 +251,7 @@ Además:
 
 ## antTerm en Linux
 
-Una app GTK 4 sobre el mismo motor: mismas funciones, con las [pestañas](#pestañas) y el [histórico](#histórico) (en el menú de la ventana y con clic derecho), las [tarjetas de comandos](#tarjetas-de-comandos), mismo panel Git y el mismo formato de configuración.
+Una app GTK 4 sobre el mismo motor: mismas funciones, con las [pestañas](#pestañas), los [avisos](#avisos) y el [histórico](#histórico) (en el menú de la ventana y con clic derecho), las [tarjetas de comandos](#tarjetas-de-comandos), mismo panel Git y el mismo formato de configuración.
 
 ### Compilar e instalar
 
@@ -314,9 +331,9 @@ Tools/test-linux.sh
 
 Necesita Podman. La primera vez crea una imagen a partir de `rust:slim` con paquetes de Debian ([linux/Containerfile](linux/Containerfile)). Ejecuta tres grupos y guarda capturas en `build/pruebas-linux`:
 
-- **Motor:** 255 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
-- **App por dentro:** 509 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, divisiones y panel Git, con repositorios temporales y un `gh` simulado.
-- **Teclado y ratón:** 127 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
+- **Motor:** 263 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
+- **App por dentro:** 536 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), divisiones y panel Git, con repositorios temporales y un `gh` simulado.
+- **Teclado y ratón:** 129 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
 
 Para construir el paquete Nix en un contenedor y pasar los dos últimos grupos con el resultado (capturas en `build/pruebas-nix`):
 

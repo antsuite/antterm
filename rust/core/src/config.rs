@@ -120,6 +120,10 @@ pub struct Config {
     pub git_panel_width: f64,
     pub git_pull_requests: bool,
     pub command_cards: bool,
+    /// Avisar al acabar un comando, desde cuántos segundos, y de lo que pidan los programas.
+    pub command_notifications: bool,
+    pub command_notifications_after: usize,
+    pub program_notifications: bool,
     /// Barra de pestañas: top | left | right.
     pub tab_position: String,
     /// Ancho inicial de la barra vertical.
@@ -209,6 +213,7 @@ impl Default for Config {
             padding_x: 8.0, padding_y: 6.0, cell_height_adjust: 0.0, background_opacity: 1.0, unfocused_split_opacity: 0.75,
             scrollback_lines: 10_000, option_as_alt: "false".into(), copy_on_select: false, confirm_close: true,
             paste_protection: true, bold_is_bright: false, git_panel: "auto".into(), git_panel_width: 360.0, git_pull_requests: true, command_cards: true,
+            command_notifications: true, command_notifications_after: 10, program_notifications: true,
             tab_position: "top".into(), tab_bar_width: 200.0, tab_history: true, tab_history_days: 30, tab_history_size: 500,
             command: None, working_directory: None, window_cols: 100, window_rows: 30, keybinds: default_keybinds(), errors: Vec::new(),
         }
@@ -230,6 +235,10 @@ impl Value for usize {
 }
 
 impl Config {
+    /// Segundos desde los que se avisa de un comando; `None` si no se avisa.
+    pub fn notify_after(&self) -> Option<usize> {
+        self.command_notifications.then_some(self.command_notifications_after)
+    }
     pub fn default_path() -> PathBuf {
         let var = |k| std::env::var(k).ok().filter(|v| !v.is_empty());
         if let Some(p) = var("ANTTERM_CONFIG") {
@@ -371,6 +380,9 @@ impl Config {
             "git-panel-width" => range(&mut self.git_panel_width, d.git_panel_width, v, 280.0, 900.0),
             "git-pull-requests" => flag(&mut self.git_pull_requests, d.git_pull_requests),
             "command-cards" => flag(&mut self.command_cards, d.command_cards),
+            "command-notifications" => flag(&mut self.command_notifications, d.command_notifications),
+            "command-notifications-after" => range(&mut self.command_notifications_after, d.command_notifications_after, v, 1, 86_400),
+            "program-notifications" => flag(&mut self.program_notifications, d.program_notifications),
             "tab-position" => choice(&mut self.tab_position, &["top", "left", "right"]),
             "tab-bar-width" => range(&mut self.tab_bar_width, d.tab_bar_width, v, 120.0, 400.0),
             "tab-history" => flag(&mut self.tab_history, d.tab_history),

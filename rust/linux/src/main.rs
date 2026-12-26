@@ -4,6 +4,7 @@ extern crate gtk4 as gtk;
 mod boxes;
 mod draw;
 mod history;
+mod notifier;
 mod panel;
 mod recorder;
 mod smoke;
@@ -19,6 +20,7 @@ use gtk::{gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use history::History;
+use notifier::Notifier;
 use recorder::Recorder;
 use window::{Launch, Window};
 
@@ -31,6 +33,7 @@ pub struct App {
     stored: RefCell<Vec<SavedTab>>,
     warned: Cell<bool>,
     pub recorder: Rc<Recorder>,
+    pub notifier: Notifier,
     pub history: RefCell<Option<Rc<History>>>,
     /// Las que había abiertas al acabar la vez anterior.
     last_session: RefCell<Vec<String>>,
@@ -87,7 +90,7 @@ impl App {
         self.last_session.replace(self.recorder.store().map(|s| s.last_session().into_iter().map(|e| e.id).collect()).unwrap_or_default());
         self.warn_history()
     }
-    fn all_tabs(&self) -> Vec<Rc<window::Tab>> {
+    pub fn all_tabs(&self) -> Vec<Rc<window::Tab>> {
         self.windows.borrow().iter().flat_map(|w| w.tabs.borrow().clone()).collect()
     }
     pub fn is_open(&self, id: &str) -> bool {
@@ -201,6 +204,7 @@ impl App {
             self.tabs_changed();
             self.warn_history()
         }
+        self.notifier.apply(self, &c);
         self.show_errors()
     }
     fn show_errors(&self) {
@@ -289,7 +293,7 @@ fn main() -> glib::ExitCode {
         flags |= gio::ApplicationFlags::NON_UNIQUE
     }
     let gtk = gtk::Application::new(Some("dev.antterm.app"), flags);
-    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), history: RefCell::default(), last_session: RefCell::default() });
+    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), notifier: Notifier::default(), history: RefCell::default(), last_session: RefCell::default() });
 
     let (a, testing) = (app.clone(), smoke.is_some());
     gtk.connect_startup(move |g| {
@@ -320,6 +324,14 @@ fn main() -> glib::ExitCode {
             }
         });
         g.add_action(&place);
+        let show = gio::SimpleAction::new("show-pane", Some(glib::VariantTy::STRING));
+        let me = Rc::downgrade(&a);
+        show.connect_activate(move |_, v| {
+            if let (Some(a), Some(s)) = (me.upgrade(), v.and_then(|v| v.str())) {
+                a.notifier.open(&a, s)
+            }
+        });
+        g.add_action(&show);
         if !testing {
             a.start_history()
         }

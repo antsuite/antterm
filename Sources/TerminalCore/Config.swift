@@ -48,6 +48,8 @@ public struct Config {
     public let tabHistory: Bool, tabHistoryDays: Int, tabHistorySize: Int
     /// Tarjetas de comandos; con `false`, la vista clásica.
     public let commandCards: Bool
+    /// Avisar al acabar un comando, desde cuántos segundos, y de lo que pidan los programas.
+    public let commandNotifications: Bool, commandNotificationsAfter: Int, programNotifications: Bool
     public let cursorStyle: CursorShape, cursorBlink: Bool
     public let scrollbackLines: Int, windowCols: Int, windowRows: Int
     public let copyOnSelect: Bool, confirmClose: Bool, pasteProtection: Bool, boldIsBright: Bool
@@ -67,9 +69,10 @@ public struct Config {
         fontFamily = r.str()
         fontSize = r.real(); paddingX = r.real(); paddingY = r.real(); cellHeightAdjust = r.real()
         backgroundOpacity = r.real(); unfocusedSplitOpacity = r.real(); gitPanelWidth = r.real(); tabBarWidth = r.real()
-        cursorStyle = CursorShape(r.int()); scrollbackLines = r.int(); windowCols = r.int(); windowRows = r.int(); tabHistoryDays = r.int(); tabHistorySize = r.int()
+        cursorStyle = CursorShape(r.int()); scrollbackLines = r.int(); windowCols = r.int(); windowRows = r.int(); tabHistoryDays = r.int(); tabHistorySize = r.int(); commandNotificationsAfter = r.int()
         cursorBlink = r.bool(); copyOnSelect = r.bool(); confirmClose = r.bool()
         pasteProtection = r.bool(); boldIsBright = r.bool(); gitPullRequests = r.bool(); commandCards = r.bool(); tabHistory = r.bool()
+        commandNotifications = r.bool(); programNotifications = r.bool()
         optionAsAlt = r.str(); gitPanel = r.str(); tabPosition = r.str(); command = r.text(); workingDirectory = r.text()
         keybinds = Dictionary(r.list { (KeyTrigger(&$0), $0.str()) }) { $1 }
         errors = r.list { $0.str() }

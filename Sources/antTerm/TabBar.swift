@@ -279,7 +279,7 @@ private final class BlockItem: NSMenuItem {
 private final class TabItem: NSView {
     weak var tab: TerminalTab?
     private weak var bar: TabBar?
-    private let label = NSTextField(labelWithString: ""), pin = NSImageView(), close = NSButton()
+    private let label = NSTextField(labelWithString: ""), pin = NSImageView(), close = NSButton(), mark = NSTextField(labelWithString: "")
     private var selected = false, vertical = false, start: NSPoint?, dragging = false
 
     init(_ t: TerminalTab, _ b: TabBar) {
@@ -290,7 +290,8 @@ private final class TabItem: NSView {
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
         close.isBordered = false; close.imagePosition = .imageOnly; close.target = self; close.action = #selector(closeTab)
         close.toolTip = "Cerrar pestaña"; pin.contentTintColor = .secondaryLabelColor; close.contentTintColor = .secondaryLabelColor
-        [label, pin, close].forEach(addSubview)
+        mark.font = .systemFont(ofSize: 12, weight: .bold); mark.alignment = .center
+        [label, pin, close, mark].forEach(addSubview)
         setAccessibilityElement(true); setAccessibilityRole(.radioButton)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -305,7 +306,10 @@ private final class TabItem: NSView {
         label.font = .systemFont(ofSize: 12, weight: selected ? .medium : .regular)
         label.isHidden = bar?.renaming === t
         pin.isHidden = !t.pinned || label.isHidden; close.isHidden = t.pinned || label.isHidden
-        setAccessibilityLabel(t.title + (t.pinned ? ", fijada" : "") + (t.color.map { ", " + $0.label.lowercased() } ?? ""))
+        mark.isHidden = t.mark == nil || label.isHidden
+        mark.stringValue = t.mark?.symbol ?? ""
+        mark.textColor = switch t.mark { case .done: .systemGreen; case .failed: .systemRed; default: .systemBlue }
+        setAccessibilityLabel(t.title + (t.mark.map { ", " + $0.label } ?? "") + (t.pinned ? ", fijada" : "") + (t.color.map { ", " + $0.label.lowercased() } ?? ""))
         setAccessibilityValue(selected ? 1 : 0)
         close.setAccessibilityLabel("Cerrar pestaña \(t.title)")
         needsLayout = true; needsDisplay = true
@@ -315,7 +319,9 @@ private final class TabItem: NSView {
         let h = bounds.height, left: CGFloat = pin.isHidden ? 11 : 27
         pin.frame = NSRect(x: 9, y: (h - 14) / 2, width: 14, height: 14)
         close.frame = NSRect(x: bounds.width - 24, y: (h - 18) / 2, width: 18, height: 18)
-        label.frame = NSRect(x: left, y: (h - 16) / 2, width: max(0, bounds.width - left - (close.isHidden ? 8 : 28)), height: 16)
+        let right = bounds.width - (close.isHidden ? 8 : 26)
+        mark.frame = NSRect(x: right - 16, y: (h - 16) / 2, width: 16, height: 16)
+        label.frame = NSRect(x: left, y: (h - 16) / 2, width: max(0, right - (mark.isHidden ? 2 : 18) - left), height: 16)
     }
     override func draw(_ r: NSRect) {
         guard let bar, let t = tab else { return }

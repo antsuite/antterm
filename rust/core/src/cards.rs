@@ -1,8 +1,9 @@
 //! Tarjetas de comandos: tramos contiguos de la pantalla principal y su historial, marcados por el shell con OSC 133.
 use crate::cell::{Cell, Line, EOL_MARK, SPACER, SPACER_HEAD};
+use crate::notify::Finished;
 use crate::parser::percent_decode;
 use crate::selection::GridPoint;
-use crate::terminal::Terminal;
+use crate::terminal::{Event, Terminal};
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -713,10 +714,10 @@ impl Terminal {
             return;
         }
         c.finish(status);
-        if !c.cleared {
-            return;
-        }
-        let (start, prompt) = (c.start, c.prompt);
+        let end = Finished { command: c.command.clone(), directory: c.directory.clone(), status, seconds: c.duration.map_or(0, |d| d.as_secs()) };
+        let (cleared, start, prompt) = (c.cleared, c.start, c.prompt);
+        self.emit(Event::Finished(end));
+        let Some(c) = self.cards.list.back().filter(|_| cleared) else { return };
         let mut rows = c.first_shown(self.cols)..self.screen_top() + self.rows;
         if rows.all(|y| self.line(y).is_none_or(is_empty)) {
             // Sus filas quedan sueltas hasta que las tome el siguiente prompt.

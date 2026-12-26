@@ -70,6 +70,7 @@ pub fn style(c: &Config) {
     let hex = |c: u32| format!("#{c:06x}");
     let (side, line, field) = (hex(mix(bg, ink, 0.05)), hex(divider(bg)), hex(mix(bg, ink, 0.1)));
     let theme = c.theme(is_dark());
+    let [ok, bad, ask] = [TabColor::Green, TabColor::Red, TabColor::Blue].map(|k| hex(k.rgb(&theme)));
     // Franja lateral en vertical e inferior arriba.
     let tabs: String = TabColor::ALL
         .iter()
@@ -83,6 +84,10 @@ window.antterm notebook, window.antterm notebook > stack {{ background: transpar
 .ant-tabs.vertical {{ border-bottom: none; padding: 4px 0; }}
 .ant-tabs .tab {{ min-height: 30px; padding: 0 6px 0 11px; }}
 .ant-tabs .tab > label {{ opacity: 0.7; }}
+.ant-tabs .tab > label.mark {{ opacity: 1; font-weight: 700; }}
+.ant-tabs .mark.done {{ color: {ok}; }}
+.ant-tabs .mark.failed {{ color: {bad}; }}
+.ant-tabs .mark.asked {{ color: {ask}; }}
 .ant-tabs .tab.selected {{ background: {field}; }}
 .ant-tabs .tab.selected > label {{ opacity: 1; font-weight: 600; }}
 .ant-tabs .heading {{ font-size: 10px; font-weight: 600; opacity: 0.65; padding: 5px 11px 3px; }}

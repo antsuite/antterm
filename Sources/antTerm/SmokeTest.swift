@@ -720,6 +720,7 @@ final class SmokeTest {
         print(String(format: "  con todas las celdas llenas: %.3f ms", frameTime(String(repeating: "abcdefghij", count: 300))))
 
         historySteps()
+        noticeSteps()
 
         // Salir: los shells terminan después de guardar, y eso no olvida las fijadas.
         win.rename(ctl, "queda"); win.setPinned(ctl, true); let last = ctl.active!.session.pid
@@ -906,6 +907,58 @@ final class SmokeTest {
         wait("al confirmar queda vacío") { store.closed().isEmpty && m.days.isEmpty }; shotOf("historico-vacio")
         check("sin tocar las abiertas", store.get(ctl.historyID!) != nil)
         h.window?.close(); win.window?.makeKeyAndOrderFront(nil); win.remove(ctl); app.recorder.clear(); pump(0.2)
+    }
+
+    // MARK: Avisos
+
+    private func noticeSteps() {
+        let base = app.config, n = app.notifier; var sent: [(Notice, String)] = [], gone: [String] = [], front = true
+        let own = (n.deliver, n.withdraw, n.isFront); defer { (n.deliver, n.withdraw, n.isFront) = own }
+        n.deliver = { sent.append(($0, $1)) }; n.withdraw = { gone.append($0) }; n.isFront = { _ in front }
+        app.reload(Config.parse("command-notifications-after = 1\nconfirm-close-surface = false\ngit-panel = hidden"))
+        func ready(_ action: String) { app.perform(action); wait("shell listo") { shows("~ %") } }
+        ready("new_tab"); let a = ctl; ready("new_tab"); let b = ctl; win.rename(b, "b"); let v = view, main = win
+        run("sleep 1.1; echo fi''n"); wait("acaba a la vista") { shows("\nfin") }; pump(0.3)
+        check("lo que se mira no avisa", sent.isEmpty && b.mark == nil)
+
+        run("sleep 1.1; false"); win.select(a); wait("en otra pestaña, avisa") { sent.count == 1 }
+        check("dice que falló, cuánto y dónde", sent.first.map { $0.0.title == "✗ sleep 1.1; false" && $0.0.body.hasPrefix("Falló (1) · 1 s · b · ") && $0.1 == v.id } == true && b.mark == .failed)
+        let item = win.bar.subviews.first!.subviews.first { ($0.accessibilityLabel() ?? "").hasPrefix("b, ") }
+        check("el lector de pantalla también lo dice", item?.accessibilityLabel() == "b, falló"); barShot("avisos-arriba")
+        a.mark = .done; app.perform("tab_position:left"); barShot("avisos-vertical"); app.perform("tab_position:top"); a.mark = nil
+        win.select(b); check("mirarla quita la marca y retira el aviso", b.mark == nil && gone == [v.id])
+
+        run("sleep 1.1"); front = false; wait("con otra app delante, avisa") { sent.count == 2 }; check("y dice que terminó", b.mark == .done && sent.last?.0.title == "✓ sleep 1.1")
+        front = true; main.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification)); check("al volver se quita", b.mark == nil && gone.count == 2)
+
+        run("sleep 1.1"); front = false; wait("otra vez con otra app delante") { sent.count == 3 }
+        main.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification)); front = true
+        app.applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification)); check("también si la ventana recibe el teclado antes que la app", b.mark == nil && gone.count == 3); sent.removeLast()
+
+        // Pulsar el aviso
+        ready("new_split:right"); let other = view
+        b.focus(v); run("sleep 1.1"); b.focus(other); win.select(a); wait("avisa el panel de la izquierda") { sent.count == 3 }
+        app.perform("new_window"); pump(0.5); let second = win; main.window?.miniaturize(nil); pump(0.8)
+        n.open(sent.last?.1 ?? ""); wait("vuelve la ventana") { main.window?.isMiniaturized == false }
+        check("pulsarlo lleva a su pestaña y su panel", main.current === b && b.active === v && b.mark == nil)
+        n.open("ya no existe"); check("y si ya no existe, no pasa nada", main.current === b)
+        second.window?.close(); pump(0.2)
+
+        // Programas
+        run("sleep 0.4; for i in {1..20}; do printf '\\e]9;n%s\\a' $i; done"); win.select(a)
+        wait("un programa pide un aviso") { sent.count == 4 }; check("el primero, al momento", sent.last?.0.body == "n1" && sent.last?.0.title == "b" && b.mark == .asked)
+        pump(1); check("los demás esperan", sent.count == 4)
+        wait("y sale solo el último") { sent.count == 5 }; check("con su texto", sent.last?.0.body == "n20")
+        v.session.write("printf '\\e]777;notify;T;tarde\\a'\r"); pump(0.5); check("en espera", sent.count == 5)
+        let on = app.config; app.reload(Config.parse("command-notifications = false\nprogram-notifications = false\nconfirm-close-surface = false"))
+        check("desactivarlos quita las marcas", b.mark == nil); pump(5); check("y lo que esperaba no sale", sent.count == 5); app.reload(on)
+        v.session.write("printf '\\e]9;y\\a'\r"); wait("al activarlos vuelven") { sent.count == 6 }; sent.removeLast()
+        v.session.write("printf '\\e]9;tarde\\a'\r"); pump(0.5); check("de nuevo en espera", sent.count == 5)
+        b.close(v); check("cerrar el panel retira su aviso", gone.last == v.id)
+        app.reload(Config.parse("command-notifications = false\nprogram-notifications = false\nconfirm-close-surface = false")); b.mark = nil
+        other.session.write("printf '\\e]9;x\\a'; sleep 1.1\r"); pump(5.3)
+        check("ni lo pendiente ni lo desactivado avisan", sent.count == 5 && b.mark == nil)
+        app.reload(base); win.remove(b); win.remove(a)
     }
 
     // MARK: Pestañas

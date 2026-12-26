@@ -118,7 +118,7 @@ pub fn duration_text(d: Duration) -> String {
     }
 }
 /// Mientras está en marcha, sin decimales.
-fn running_text(d: Duration) -> String {
+pub(crate) fn running_text(d: Duration) -> String {
     match d.as_secs() {
         s @ 0..60 => format!("{s} s"),
         s @ 60..3600 => format!("{} min {} s", s / 60, s % 60),
