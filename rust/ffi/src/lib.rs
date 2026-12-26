@@ -2,6 +2,7 @@
 //! Los punteros los crea y los usa solo el módulo Swift TerminalCore, que garantiza su validez.
 #![allow(clippy::missing_safety_doc)]
 mod git;
+mod history;
 mod wire;
 
 use antterm_core::cell::Cell;
@@ -163,11 +164,14 @@ pub unsafe extern "C" fn ant_term_colors(t: &Terminal, base: bool, out: *mut Ant
         foreground: c.foreground, background: c.background, cursor: c.cursor.unwrap_or(0), has_cursor: c.cursor.is_some(), palette,
     })
 }
+impl From<&AntColors> for ColorScheme {
+    fn from(c: &AntColors) -> Self {
+        ColorScheme { foreground: c.foreground, background: c.background, cursor: c.has_cursor.then_some(c.cursor), palette: c.palette.to_vec() }
+    }
+}
 #[no_mangle]
 pub extern "C" fn ant_term_set_colors(t: &mut Terminal, c: &AntColors) {
-    t.set_base_colors(ColorScheme {
-        foreground: c.foreground, background: c.background, cursor: c.has_cursor.then_some(c.cursor), palette: c.palette.to_vec(),
-    })
+    t.set_base_colors(c.into())
 }
 #[no_mangle]
 pub extern "C" fn ant_term_set_cursor(t: &mut Terminal, shape: u8, blink: bool) {
@@ -417,6 +421,19 @@ pub extern "C" fn ant_term_accessible_text(t: &Terminal) -> AntBuf {
     t.accessible_text().into_bytes().into()
 }
 
+#[no_mangle]
+pub extern "C" fn ant_term_changes(t: &Terminal) -> u64 {
+    t.changes()
+}
+#[no_mangle]
+pub extern "C" fn ant_term_snapshot(t: &Terminal) -> AntBuf {
+    t.snapshot(snapshot::MAX_LINES, snapshot::MAX_BYTES).into_bytes().into()
+}
+#[no_mangle]
+pub extern "C" fn ant_term_last_command(t: &Terminal) -> AntBuf {
+    t.last_command().map(str::to_string).into()
+}
+
 type OnEvent = extern "C" fn(*mut c_void, u8, *const u8, usize);
 fn deliver(e: Event, ctx: *mut c_void, f: OnEvent) {
     let (kind, s) = match e {
@@ -512,6 +529,7 @@ pub unsafe extern "C" fn ant_session_open(p: *const u8, n: usize, error: *mut i3
     let o = SessionOptions {
         command: r.opt(|r| r.list(Reader::str)), directory: r.opt(Reader::str), environment: r.list(|r| (r.str(), r.str())).into_iter().collect(),
         cols: r.size(), rows: r.size(), scrollback: r.size(), cards: r.bool(),
+        restore: r.opt(|r| (r.str(), r.str())),
     };
     match Session::open(o, |_| {}) {
         Ok(s) => Arc::into_raw(s),
@@ -531,6 +549,10 @@ pub unsafe extern "C" fn ant_session_run(s: *const Session, h: AntHandler) -> bo
 #[no_mangle]
 pub unsafe extern "C" fn ant_session_free(s: *const Session) {
     drop(Arc::from_raw(s))
+}
+#[no_mangle]
+pub extern "C" fn ant_session_used(s: &Session) -> bool {
+    s.used()
 }
 #[no_mangle]
 pub extern "C" fn ant_session_pid(s: &Session) -> i32 {
@@ -585,6 +607,7 @@ fn write_theme(w: &mut Writer, t: &Theme) {
     w.list(t.colors.palette.iter(), |w, c| w.int(*c));
     w.int(t.selection_background);
     w.opt(t.selection_foreground, Writer::int);
+    w.list(TabColor::ALL.iter(), |w, c| w.int(c.rgb(t)));
 }
 fn write_trigger(w: &mut Writer, k: &KeyTrigger) {
     w.int(k.mods);
@@ -593,17 +616,18 @@ fn write_trigger(w: &mut Writer, k: &KeyTrigger) {
 fn write_config(c: &Config) -> AntBuf {
     let mut w = Writer::default();
     w.str(&c.font_family);
-    for v in [c.font_size, c.padding_x, c.padding_y, c.cell_height_adjust, c.background_opacity, c.unfocused_split_opacity, c.git_panel_width] {
+    for v in [c.font_size, c.padding_x, c.padding_y, c.cell_height_adjust, c.background_opacity, c.unfocused_split_opacity, c.git_panel_width, c.tab_bar_width] {
         w.real(v)
     }
-    for v in [c.cursor_style as usize, c.scrollback_lines, c.window_cols, c.window_rows] {
+    for v in [c.cursor_style as usize, c.scrollback_lines, c.window_cols, c.window_rows, c.tab_history_days, c.tab_history_size] {
         w.int(v)
     }
-    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards] {
+    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards, c.tab_history] {
         w.bool(v)
     }
     w.str(&c.option_as_alt);
     w.str(&c.git_panel);
+    w.str(&c.tab_position);
     w.opt(c.command.as_ref(), |w, s| w.str(s));
     w.opt(c.working_directory.as_ref(), |w, s| w.str(s));
     w.list(c.keybinds.iter(), |w, (k, a)| {
@@ -631,6 +655,62 @@ pub extern "C" fn ant_config_path() -> AntBuf {
 pub unsafe extern "C" fn ant_config_unescape(p: *const u8, n: usize) -> AntBuf {
     config::unescape(&text(p, n)).into_bytes().into()
 }
+/// Clave, valor, plantilla y ruta. Devuelve el error, si lo hay.
+#[no_mangle]
+pub unsafe extern "C" fn ant_config_save(p: *const u8, n: usize) -> AntBuf {
+    let mut r = Reader(input(p, n));
+    let (key, value, template, path) = (r.str(), r.str(), r.str(), r.str());
+    Config::save_value(path.as_ref(), &key, &value, &template).err().into()
+}
+
+// --- Pestañas
+
+#[no_mangle]
+pub unsafe extern "C" fn ant_tab_place(pinned: *const u8, n: usize, from: usize, to: usize) -> usize {
+    let pinned: Vec<bool> = input(pinned, n).iter().map(|b| *b != 0).collect();
+    tabs::place(&pinned, from, to)
+}
+#[no_mangle]
+pub unsafe extern "C" fn ant_tab_name(p: *const u8, n: usize) -> AntBuf {
+    tabs::clean_name(&text(p, n)).into()
+}
+/// `configured` vacío: sin carpeta configurada.
+#[no_mangle]
+pub unsafe extern "C" fn ant_tab_moved(p: *const u8, n: usize, configured: *const u8, m: usize) -> bool {
+    tabs::moved(&text(p, n), Some(text(configured, m).as_ref()).filter(|d: &&str| !d.is_empty()))
+}
+#[no_mangle]
+pub extern "C" fn ant_tab_colors() -> AntBuf {
+    let mut w = Writer::default();
+    w.list(TabColor::ALL.iter(), |w, c| {
+        w.str(c.id());
+        w.str(c.label())
+    });
+    w.0.into()
+}
+#[no_mangle]
+pub extern "C" fn ant_tabs_load() -> AntBuf {
+    let mut w = Writer::default();
+    w.list(tabs::load(&tabs::state_path()).iter(), |w, t| {
+        w.opt(t.name.as_ref(), |w, s| w.str(s));
+        w.opt(t.color, |w, c| w.str(c.id()));
+        w.opt(t.directory.as_ref(), |w, s| w.str(s));
+        w.opt(t.history.as_ref(), |w, s| w.str(s))
+    });
+    w.0.into()
+}
+/// Devuelve el error, si lo hay.
+#[no_mangle]
+pub unsafe extern "C" fn ant_tabs_save(p: *const u8, n: usize) -> AntBuf {
+    let list = Reader(input(p, n)).list(|r| SavedTab {
+        name: r.opt(|r| r.str()),
+        color: r.opt(|r| r.str()).and_then(|c| TabColor::parse(&c)),
+        directory: r.opt(|r| r.str()),
+        history: r.opt(|r| r.str()),
+    });
+    tabs::save(&tabs::state_path(), &list).err().into()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ant_key_trigger(p: *const u8, n: usize) -> AntBuf {
     let mut w = Writer::default();

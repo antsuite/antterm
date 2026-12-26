@@ -7,6 +7,7 @@ protocol TerminalViewDelegate: AnyObject {
     func terminalChanged(_ v: TerminalView)
     func terminalFocused(_ v: TerminalView)
     func terminalExited(_ v: TerminalView)
+    func terminalCleared(_ v: TerminalView)
 }
 
 /// Un panel: sesión + dibujo + entrada.
@@ -16,14 +17,14 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     weak var delegate: TerminalViewDelegate?
     let session: Session
     private(set) var config: Config
-    private var theme: Theme
+    private(set) var theme: Theme
     private var fontSize: Double
     private(set) var renderer: Renderer!
     private var metal: CAMetalLayer { layer as! CAMetalLayer }
 
     private(set) var cols: Int, rows: Int
     var oscTitle = ""
-    private(set) var hasExited = false
+    private(set) var hasExited = false, failedToStart = false
     private let started = Date()
 
     private var framePending = false, lastFrame = 0.0
@@ -58,7 +59,27 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
 
     static var pasteboard = NSPasteboard.general
 
-    init(config: Config, directory: String?, fontSize: Double? = nil) throws {
+    /// Trae contenido de una sesión anterior.
+    let restored: Bool
+    private var cleared = false
+    /// Algo que guardar además de lo que ya traía.
+    var hasNews: Bool { cleared || session.used }
+    /// La última carpeta conocida: al terminar el shell ya no se le puede preguntar.
+    private var lastDirectory: String?
+    var directory: String? {
+        if let d = session.workingDirectory { lastDirectory = d }
+        return lastDirectory
+    }
+    var saved: SavedPane { SavedPane(directory: directory, command: session.withTerminal { $0.lastCommand }) }
+    /// El que puso el programa o, si no, el programa y la carpeta.
+    var title: String {
+        if !oscTitle.isEmpty { return oscTitle }
+        let t = [session.foregroundName, directory.map { ($0 as NSString).abbreviatingWithTildeInPath }].compactMap { $0 }.joined(separator: " — ")
+        return t.isEmpty ? "antTerm" : t
+    }
+
+    init(config: Config, directory: String?, fontSize: Double? = nil, restore: (text: String, note: String)? = nil) throws {
+        restored = restore != nil; lastDirectory = directory
         self.config = config
         self.fontSize = fontSize ?? config.fontSize
         theme = config.theme(dark: NSApp.isDark)
@@ -66,7 +87,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         var o = Session.Options()
         o.cols = cols; o.rows = rows; o.scrollback = config.scrollbackLines
         o.directory = directory ?? config.workingDirectory
-        o.cards = config.commandCards
+        o.cards = config.commandCards; o.restore = restore
         if let c = config.command { o.command = ["/bin/sh", "-c", "exec " + c] }
         let theme = self.theme
         session = try Session(o) { t in
@@ -177,7 +198,8 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             dirtyLock.lock(); dirtyQueued = false; dirtyLock.unlock()
-            scheduleFrame()
+            // En una pestaña oculta no se dibuja, pero su título sigue al día.
+            if isHiddenOrHasHiddenAncestor { noteChange() } else { scheduleFrame() }
         }
     }
     func scheduleFrame() {
@@ -363,6 +385,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         hasExited = true
         // Un fallo inmediato (p. ej. un comando inexistente) se deja a la vista.
         if code != 0 && Date().timeIntervalSince(started) < 1.5 {
+            failedToStart = true
             session.withTerminal { $0.feed("\r\n\u{1b}[0;33m[El proceso terminó con código \(code). Pulsa una tecla para cerrar.]\u{1b}[0m") }
             scheduleFrame()
         } else { delegate?.terminalExited(self) }
@@ -754,8 +777,8 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         case "increase_font_size": setFontSize(fontSize + (Double(arg) ?? 1))
         case "decrease_font_size": setFontSize(fontSize - (Double(arg) ?? 1))
         case "reset_font_size": setFontSize(config.fontSize)
-        case "clear_screen": session.withTerminal { $0.clearAll() }
-        case "reset": session.withTerminal { $0.fullReset() }
+        case "clear_screen": session.withTerminal { $0.clearAll() }; cleared = true; delegate?.terminalCleared(self)
+        case "reset": session.withTerminal { $0.fullReset() }; cleared = true; delegate?.terminalCleared(self)
         case "scroll_to_top": session.withTerminal { $0.scrollView(by: .max / 2) }
         case "scroll_to_bottom": session.withTerminal { $0.scrollToBottom() }
         case "scroll_page_up": session.withTerminal { $0.scrollView(by: max(1, rows - 1)) }

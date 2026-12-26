@@ -137,6 +137,12 @@ public final class Terminal {
     public var screenText: String { string(ant_term_screen_text(ptr))! }
     public func rowText(_ y: Int) -> String { string(ant_term_row_text(ptr, y))! }
 
+    /// Sube con cada cambio del contenido.
+    public var changes: UInt64 { ant_term_changes(ptr) }
+    /// Historial y pantalla principal con sus colores, para guardarlos.
+    public func snapshot() -> String { string(ant_term_snapshot(ptr))! }
+    public var lastCommand: String? { string(ant_term_last_command(ptr)) }
+
     // MARK: Cambios
 
     public func feed(_ s: String) { s.lend { ant_term_feed(ptr, $0, $1) } }

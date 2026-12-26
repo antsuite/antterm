@@ -121,7 +121,7 @@ pub struct Terminal {
     pub(crate) title: String,
     // Pantalla activa e inactiva (se intercambian al entrar en la alternativa).
     pub(crate) lines: Vec<Line>,
-    other_lines: Vec<Line>,
+    pub(crate) other_lines: Vec<Line>,
     pub(crate) history: Scrollback,
     pub(crate) is_alt: bool,
     pub(crate) cards: Cards,
@@ -181,6 +181,8 @@ pub struct Terminal {
     pub(crate) utf8_low: u8,
     pub(crate) utf8_high: u8,
     widths: &'static [u8],
+    /// Cuenta los cambios del contenido: así se sabe si hay algo que guardar.
+    pub(crate) changes: u64,
 }
 
 fn default_tabs(from: usize, to: usize) -> impl Iterator<Item = bool> {
@@ -211,7 +213,7 @@ impl Terminal {
             title_stack: Vec::new(), metrics: Metrics::default(), view: None, selection: None, sync_started: None, events: Vec::new(), responses: Vec::new(),
             cell_pixels: (8, 16), state: ParserState::Ground, params: [0; 32], param_count: 0, param_is_sub: 0, prefix: 0,
             intermediate: 0, string: Vec::new(), string_overflow: false, string_dropped: false, utf8_need: 0, utf8_acc: 0, utf8_low: 0x80, utf8_high: 0xBF,
-            widths: widths(),
+            widths: widths(), changes: 0,
         }
     }
 
@@ -760,6 +762,7 @@ impl Terminal {
         self.lines[y].wrapped = false
     }
     pub fn clear_scrollback(&mut self) {
+        self.changes += 1;
         self.selection = None;
         self.history.clear();
         self.trim_cards();

@@ -13,6 +13,7 @@ void ant_buf_free(AntBuf b);
 typedef struct AntTerminal AntTerminal;
 typedef struct AntSession AntSession;
 typedef struct AntLock AntLock;
+typedef struct AntStore AntStore;
 
 typedef struct { uint32_t cp, fg, bg, ul; uint16_t flags, link; } AntCell;
 typedef struct { int64_t anchor_line, anchor_col, head_line, head_col; bool rectangular; } AntSelection;
@@ -87,6 +88,9 @@ int64_t ant_term_step_card(const AntTerminal *t, int64_t from, ptrdiff_t delta);
 void ant_term_reveal_card(AntTerminal *t, uint32_t id);
 double ant_term_next_tick(const AntTerminal *t); // segundos; -1: nada en marcha
 AntBuf ant_term_accessible_text(const AntTerminal *t);
+uint64_t ant_term_changes(const AntTerminal *t);
+AntBuf ant_term_snapshot(const AntTerminal *t);
+AntBuf ant_term_last_command(const AntTerminal *t);
 
 // Sesión. Los avisos llegan desde el hilo lector; release es la última llamada.
 typedef struct {
@@ -99,6 +103,7 @@ typedef struct {
 const AntSession *_Nullable ant_session_open(const uint8_t *_Nullable p, size_t n, int32_t *error);
 bool ant_session_run(const AntSession *s, AntHandler h);
 void ant_session_free(const AntSession *s);
+bool ant_session_used(const AntSession *s);
 int32_t ant_session_pid(const AntSession *s);
 AntLock *ant_session_lock(const AntSession *s, AntTerminal *_Nullable *_Nonnull terminal);
 void ant_session_unlock(AntLock *l);
@@ -114,9 +119,39 @@ AntBuf ant_config_load(void);
 AntBuf ant_config_parse(const uint8_t *_Nullable p, size_t n);
 AntBuf ant_config_path(void);
 AntBuf ant_config_unescape(const uint8_t *_Nullable p, size_t n);
+// Clave, valor, plantilla y ruta. Devuelve el error; sin valor si fue bien.
+AntBuf ant_config_save(const uint8_t *_Nullable p, size_t n);
 AntBuf ant_key_trigger(const uint8_t *_Nullable p, size_t n);
 double ant_luminance(uint32_t color);
 AntBuf ant_version(void);
+
+// Pestañas (rust/core/src/tabs.rs)
+size_t ant_tab_place(const uint8_t *_Nullable pinned, size_t n, size_t from, size_t to);
+AntBuf ant_tab_name(const uint8_t *_Nullable p, size_t n);
+bool ant_tab_moved(const uint8_t *_Nullable p, size_t n, const uint8_t *_Nullable configured, size_t m);
+AntBuf ant_tab_colors(void);
+AntBuf ant_tabs_load(void);
+// Devuelve el error; sin valor si fue bien.
+AntBuf ant_tabs_save(const uint8_t *_Nullable p, size_t n);
+
+// Histórico (rust/ffi/src/history.rs). El almacén puede usarse desde cualquier hilo; los AntBuf sueltos son el error, sin valor si fue bien.
+bool ant_history_exists(void);
+const AntStore *_Nullable ant_history_open(const uint8_t *_Nullable dir, size_t n, AntBuf *error); // sin carpeta, la de siempre
+void ant_history_free(const AntStore *s);
+AntBuf ant_history_new_id(const AntStore *s);
+AntBuf ant_history_save(const AntStore *s, const uint8_t *_Nullable p, size_t n);
+AntBuf ant_history_list(const AntStore *s, uint8_t which); // 0 cerradas, 1 último cierre, 2 última vez
+AntBuf ant_history_get(const AntStore *s, const uint8_t *_Nullable id, size_t n);
+AntBuf ant_history_reopenable(const AntStore *s, const uint8_t *_Nullable id, size_t n);
+void ant_history_touch(const AntStore *s);
+AntBuf ant_history_text(const AntStore *s, const uint8_t *_Nullable id, size_t n, size_t pane); // sin valor si no hay
+AntBuf ant_history_find(const AntStore *s, const uint8_t *_Nullable id, size_t n, const uint8_t *_Nullable query, size_t m); // la línea
+AntBuf ant_history_delete(const AntStore *s, const uint8_t *_Nullable id, size_t n);
+AntBuf ant_history_clear(const AntStore *s);
+void ant_history_prune(const AntStore *s, size_t days, size_t megabytes);
+double ant_history_wait(size_t bytes); // segundos
+AntBuf ant_history_runs(const uint8_t *_Nullable p, size_t n, const AntColors *c, size_t last_lines);
+AntBuf ant_history_label(uint8_t kind, int64_t t); // 0 día, 1 hora, 2 nota
 
 // Git: nombre de la operación y argumentos (rust/ffi/src/git.rs).
 AntBuf ant_git(const uint8_t *_Nullable p, size_t n);

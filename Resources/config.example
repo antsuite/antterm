@@ -39,6 +39,18 @@
 # Con zsh, bash 4.4 o posterior (no el de macOS) o fish 4, sin `command` y, en zsh y bash, sin una trampa DEBUG. Con false, la vista clásica.
 # command-cards = true
 
+# tab-position: dónde va la barra de pestañas: top, left o right. También se cambia desde el menú, que guarda aquí la elección.
+# tab-position = top
+# Ancho inicial de la barra vertical, de 120 a 400
+# tab-bar-width = 200
+
+# Histórico: guarda las pestañas cerradas con su contenido, sin cifrar y solo legible por ti, para volver a abrirlas.
+# Con false deja de guardar y borra lo guardado de las pestañas abiertas.
+# tab-history = true
+# Días que se conservan (1 a 365) y MB que pueden ocupar en total (10 a 10000)
+# tab-history-days = 30
+# tab-history-size = 500
+
 # git-panel: auto (aparece al entrar en un repositorio) o hidden (solo con ⌘⌥G)
 # git-panel = auto
 # git-panel-width = 360

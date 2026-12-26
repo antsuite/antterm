@@ -1,6 +1,8 @@
 //! Un panel: sesión, dibujo y entrada.
 use crate::draw::{self, rect, rgba, CursorKind, FontSet, RowKey, Style};
 use crate::ui;
+use crate::window::Launch;
+use antterm_core::history::short_directory;
 use antterm_core::config::unescape;
 use antterm_core::input::{ALT, CMD, CTRL, SHIFT};
 use antterm_core::*;
@@ -20,6 +22,8 @@ pub enum ViewEvent {
     Changed,
     Focused,
     Exited,
+    /// El usuario borró la pantalla.
+    Cleared,
 }
 type Hook = Rc<dyn Fn(&TerminalView, ViewEvent)>;
 
@@ -102,7 +106,11 @@ pub struct ViewImp {
     style: RefCell<Option<Style>>,
     grid: Cell<(usize, usize)>,
     pub title: RefCell<String>,
+    restored: Cell<bool>,
+    cleared: Cell<bool>,
+    last_directory: RefCell<Option<String>>,
     pub exited: Cell<bool>,
+    pub failed_to_start: Cell<bool>,
     started: Cell<Option<Instant>>,
     siblings: Cell<bool>,
     changing: Cell<bool>,
@@ -220,7 +228,8 @@ pub fn shortcut(c: &Config, key: Key, mods: u8, shifted: Option<char>) -> Option
 }
 
 impl TerminalView {
-    pub fn new(config: Rc<Config>, directory: Option<String>, font_size: Option<f64>, command: Option<Vec<String>>) -> std::io::Result<Self> {
+    pub fn new(config: Rc<Config>, l: Launch) -> std::io::Result<Self> {
+        let Launch { directory, font_size, command, restore } = l;
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let v: Self = glib::Object::builder().property("focusable", true).property("hexpand", true).property("vexpand", true).build();
         let i = v.imp();
@@ -228,13 +237,15 @@ impl TerminalView {
         VIEWS.with_borrow_mut(|m| m.insert(i.id.get(), v.downgrade()));
         i.font_size.set(font_size.unwrap_or(config.font_size));
         i.grid.set((config.window_cols, config.window_rows));
+        i.restored.set(restore.is_some());
+        i.last_directory.replace(directory.clone());
         i.started.set(Some(Instant::now()));
         i.blink_on.set(true);
         let theme = config.theme(ui::is_dark());
         let command = command.or_else(|| config.command.as_ref().map(|c| vec!["/bin/sh".into(), "-c".into(), format!("exec {c}")]));
         let o = SessionOptions {
             command, directory: directory.or_else(|| config.working_directory.clone()), cols: config.window_cols, rows: config.window_rows,
-            scrollback: config.scrollback_lines, cards: config.command_cards, ..Default::default()
+            scrollback: config.scrollback_lines, cards: config.command_cards, restore, ..Default::default()
         };
         let (colors, shape, blink, cards) = (theme.colors.clone(), config.cursor_style, config.cursor_blink, config.command_cards);
         let session = Session::start(o, Handler { id: i.id.get(), queued: i.queued.clone() }, move |t| {
@@ -256,6 +267,30 @@ impl TerminalView {
     }
     pub fn session(&self) -> &Arc<Session> {
         self.imp().session.get().unwrap()
+    }
+    /// Trae contenido de una sesión anterior.
+    pub fn restored(&self) -> bool {
+        self.imp().restored.get()
+    }
+    /// Algo que guardar además de lo que ya traía.
+    pub fn has_news(&self) -> bool {
+        self.imp().cleared.get() || self.session().used()
+    }
+    /// La última carpeta conocida: al terminar el shell ya no se le puede preguntar.
+    pub fn directory(&self) -> Option<String> {
+        if let Some(d) = self.session().working_directory() {
+            self.imp().last_directory.replace(Some(d));
+        }
+        self.imp().last_directory.borrow().clone()
+    }
+    /// El que puso el programa o, si no, el programa y la carpeta.
+    pub fn title(&self) -> String {
+        let t = self.imp().title.borrow().clone();
+        if !t.is_empty() {
+            return t;
+        }
+        let parts: Vec<_> = [self.session().foreground_name(), self.directory().map(|d| short_directory(&d))].into_iter().flatten().collect();
+        if parts.is_empty() { "antTerm".into() } else { parts.join(" — ") }
     }
     pub fn config(&self) -> Rc<Config> {
         self.imp().config.borrow().clone()
@@ -635,6 +670,7 @@ impl TerminalView {
         i.exited.set(true);
         // Un fallo inmediato (p. ej. un comando inexistente) se deja a la vista.
         if code != 0 && i.started.get().is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
+            i.failed_to_start.set(true);
             let m = format!("\r\n\x1b[0;33m[El proceso terminó con código {code}. Pulsa una tecla para cerrar.]\x1b[0m");
             self.session().with(|t| t.feed(m.as_bytes()));
             self.queue_draw()
@@ -1277,8 +1313,11 @@ impl TerminalView {
             "increase_font_size" => self.set_font_size(self.font_size() + step),
             "decrease_font_size" => self.set_font_size(self.font_size() - step),
             "reset_font_size" => self.set_font_size(self.config().font_size),
-            "clear_screen" => with(&|t| t.clear_all()),
-            "reset" => with(&|t| t.full_reset()),
+            "clear_screen" | "reset" => {
+                with(&|t| if name == "reset" { t.full_reset() } else { t.clear_all() });
+                self.imp().cleared.set(true);
+                self.emit(ViewEvent::Cleared)
+            }
             "scroll_to_top" => with(&|t| t.scroll_view(isize::MAX / 2)),
             "scroll_to_bottom" => with(&|t| t.scroll_to_bottom()),
             "scroll_page_up" => with(&|t| t.scroll_view(page)),

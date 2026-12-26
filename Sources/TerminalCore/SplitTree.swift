@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-public enum SplitAxis { case horizontal, vertical } // horizontal = paneles lado a lado
+public enum SplitAxis: Sendable { case horizontal, vertical } // horizontal = paneles lado a lado
 public enum Direction: String { case left, right, up, down }
 
 /// Árbol de divisiones independiente de la interfaz. Coordenadas con origen arriba a la izquierda.
