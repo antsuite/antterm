@@ -9,7 +9,7 @@ use std::path::Path;
 fn entry(s: &Store) -> Entry {
     let split = |axis, ratio, a, b| Panes::Split { axis, ratio, a: Box::new(a), b: Box::new(b) };
     Entry {
-        id: s.new_id(), title: "zsh — ~".into(), name: Some("a\tb\\n".into()), color: Some(TabColor::Red), pinned: false,
+        id: s.new_id(), title: "zsh — ~".into(), name: Some("a\tb\\n".into()), color: Some(TabColor::Red), pinned: false, tab_group: Some("Wag\tgi".into()),
         layout: split(Axis::Horizontal, 0.3, Panes::One(0), split(Axis::Vertical, 0.625, Panes::One(2), Panes::One(1))),
         panes: vec![SavedPane { directory: Some("/con espacio\n".into()), command: Some("npm test".into()) }, SavedPane::default(), SavedPane { directory: None, command: Some("ls".into()) }],
         updated: 1000, closed: None, group: "a".into(), order: 0, by_app: false,
@@ -226,7 +226,7 @@ fn dates_in_spanish() {
 fn pinned_tabs_remember_their_history() {
     let d = Dir::new();
     let p = d.0.join("tabs");
-    let t = SavedTab { name: Some("api".into()), color: Some(TabColor::Red), directory: Some("/x".into()), history: Some("1a-2".into()) };
+    let t = SavedTab { name: Some("api".into()), color: Some(TabColor::Red), directory: Some("/x".into()), history: Some("1a-2".into()), ..Default::default() };
     save(&p, &[t.clone()]).unwrap();
     assert_eq!(load(&p), [t]);
     fs::write(&p, "red\tapi\t/x\n\tb\t/y\t../z\n\tc\t/z\t1\t2\n").unwrap();
@@ -242,4 +242,17 @@ fn settings_and_actions() {
     let keys = Config::default().keybinds;
     let (a, b) = if cfg!(target_os = "macos") { ("cmd+shift+t", "cmd+y") } else { ("ctrl+shift+z", "ctrl+shift+h") };
     assert_eq!([a, b].map(|k| keys.get(&KeyTrigger::parse(k).unwrap()).map(String::as_str)), [Some("reopen_tab"), Some("show_history")]);
+}
+#[test]
+fn history_remembers_the_group() {
+    let d = Dir::new();
+    let s = Store::open(&d.0).unwrap();
+    let e = one(&s, Some(5), "g", 0);
+    put(&s, &e, "x");
+    assert_eq!(s.get(&e.id).unwrap().tab_group.as_deref(), Some("Wag\tgi"));
+    // Guardada por una versión anterior.
+    let info = fs::read_dir(d.0.join(&e.id)).unwrap().flatten().map(|f| f.path()).find(|p| fs::read_to_string(p).is_ok_and(|t| t.contains("tab_group"))).unwrap();
+    let old: String = fs::read_to_string(&info).unwrap().lines().filter(|l| !l.starts_with("tab_group")).map(|l| format!("{l}\n")).collect();
+    fs::write(&info, old).unwrap();
+    assert_eq!(s.get(&e.id), Some(Entry { tab_group: None, ..e }));
 }

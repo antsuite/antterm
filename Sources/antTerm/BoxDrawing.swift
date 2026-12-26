@@ -4,7 +4,7 @@ import CoreGraphics
 /// El contexto tiene el origen en la esquina inferior izquierda de la celda, en píxeles.
 enum BoxDrawing {
     static func handles(_ cp: UInt32) -> Bool {
-        (0x2500...0x259F).contains(cp) || (0x2800...0x28FF).contains(cp) || (0xE0B0...0xE0B3).contains(cp)
+        (0x2500...0x259F).contains(cp) || (0x2800...0x28FF).contains(cp) || (0xE0B0...0xE0B3).contains(cp) || cp == 0xE0A0
     }
 
     static func draw(_ cp: UInt32, in c: CGContext, w: Int, h: Int, light t: Int) {
@@ -72,6 +72,15 @@ enum BoxDrawing {
                 let x = W * (pos.0 == 0 ? 0.27 : 0.73), y = H * (1 - (CGFloat(pos.1) + 0.5) / 4)
                 c.fillEllipse(in: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
             }
+        case 0xE0A0: // rama: un tronco y otra que sale de él, con flecha
+            c.setShouldAntialias(true)
+            c.setLineWidth(max(CGFloat(t), W * 0.12)); c.setLineCap(.round); c.setLineJoin(.round)
+            let a = W * 0.26, b = W * 0.74, tip = H * 0.76, head = W * 0.2
+            c.move(to: CGPoint(x: a, y: H * 0.18)); c.addLine(to: CGPoint(x: a, y: H * 0.82))
+            c.move(to: CGPoint(x: a, y: H * 0.3))
+            c.addCurve(to: CGPoint(x: b, y: tip), control1: CGPoint(x: a, y: H * 0.52), control2: CGPoint(x: b, y: H * 0.42))
+            c.move(to: CGPoint(x: b - head, y: tip - head)); c.addLine(to: CGPoint(x: b, y: tip)); c.addLine(to: CGPoint(x: min(W - W * 0.06, b + head), y: tip - head))
+            c.strokePath()
         case 0xE0B0...0xE0B3:
             c.setShouldAntialias(true)
             let l = cp >= 0xE0B2, a: CGFloat = l ? W : 0, b: CGFloat = l ? 0 : W

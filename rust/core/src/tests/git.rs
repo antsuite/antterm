@@ -398,3 +398,29 @@ fn rama_sin_repositorio_valido() {
     assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
     assert_eq!(current(work), None)
 }
+#[test]
+fn worktrees_share_their_repository() {
+    use head::{place, Place};
+    let b = Sandbox::new();
+    let work = Path::new(&b.work);
+    b.commit("uno");
+    let root = work.canonicalize().unwrap().to_str().unwrap().to_string();
+    let at = |branch: &str| Some(Place { root: root.clone(), branch: Some(branch.into()) });
+    std::fs::create_dir_all(work.join("a/b")).unwrap();
+    assert_eq!((place(work), place(&work.join("a/b"))), (at("main"), at("main")));
+    let tree = b.dir.join("árbol");
+    b.git(&["worktree", "add", "-q", "-b", "otra", tree.to_str().unwrap()]);
+    assert_eq!(place(&tree), at("otra"));
+    // Submódulo: su HEAD vive en el principal, pero es otro repositorio.
+    let (sub, modules) = (work.join("sub"), work.join(".git/modules/sub"));
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(&modules).unwrap();
+    std::fs::write(modules.join("HEAD"), "ref: refs/heads/suya\n").unwrap();
+    std::fs::write(sub.join(".git"), "gitdir: ../.git/modules/sub\n").unwrap();
+    assert_eq!(place(&sub), Some(Place { root: format!("{root}/sub"), branch: Some("suya".into()) }));
+    b.git(&["checkout", "-q", "--detach"]);
+    assert_eq!(place(work).unwrap().branch.unwrap().len(), 7);
+    std::fs::write(work.join(".git/HEAD"), "roto").unwrap();
+    assert_eq!(place(work), Some(Place { root, branch: None }));
+    assert_eq!(place(&b.dir), None);
+}

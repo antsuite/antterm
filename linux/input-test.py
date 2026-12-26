@@ -135,22 +135,22 @@ def launch(quiet=False, **env):
 def finish():
     keyboard.kill(); print(open(W + "/app.log").read()[-1500:]); print("fallos:", bad); sys.exit(bad > 0)
 def tabs():
-    """Pestañas en vertical. La lista empieza en y = 51 y cada una mide 30 píxeles."""
+    """Pestañas en vertical. La lista empieza en y = 51 y cada una mide 44 píxeles."""
     open(".config/antterm/config", "w").write("command-cards = false\ntab-position = left\nkeybind = f8=toggle_tab_pin\n")
     app = launch(); enter("tty > p1"); check("pestañas: la primera", lambda: read("p1").startswith("/dev/pts/"))
     combo("ctrl+shift", "t"); time.sleep(0.6); enter("tty > p2"); check("pestañas: la segunda", lambda: read("p2") not in ("", read("p1")))
-    click(80, 66, 2); time.sleep(0.3); shot("q-renombrar"); say("servidor"); key("-k", "Return"); time.sleep(0.3)
+    click(80, 73, 2); time.sleep(0.3); shot("q-renombrar"); say("servidor"); key("-k", "Return"); time.sleep(0.3)
     enter("tty > p3"); check("doble clic renombra y el foco vuelve a su terminal", lambda: read("p3") == read("p1"))
-    click(80, 66, 2); time.sleep(0.3); say("mal"); key("-k", "Escape"); enter("echo $((2+1)) > p4"); check("Escape cancela y devuelve el foco", lambda: read("p4") == "3")
-    cursor("set", 80, 66); cursor("press", "button1"); [cursor("move", 0, 10) for _ in range(5)]; cursor("release", "button1"); time.sleep(0.4)
+    click(80, 73, 2); time.sleep(0.3); say("mal"); key("-k", "Escape"); enter("echo $((2+1)) > p4"); check("Escape cancela y devuelve el foco", lambda: read("p4") == "3")
+    cursor("set", 80, 73); cursor("press", "button1"); [cursor("move", 0, 10) for _ in range(7)]; cursor("release", "button1"); time.sleep(0.4)
     combo("alt", "1"); time.sleep(0.3); enter("tty > p5"); check("arrastrar reordena", lambda: read("p5") == read("p2"))
-    click(80, 96, 1, "button3"); time.sleep(0.4); shot("r-menu-pestana"); key("-k", "Escape"); time.sleep(0.4)
+    click(80, 117, 1, "button3"); time.sleep(0.4); shot("r-menu-pestana"); key("-k", "Escape"); time.sleep(0.4)
     enter("tty > p9"); check("cerrar el menú devuelve el foco", lambda: read("p9") == read("p2"))
-    click(80, 96, 1, "button3"); time.sleep(0.4); click(130, 117); time.sleep(0.5); say(" api"); key("-k", "Return"); time.sleep(0.4)
+    click(80, 117, 1, "button3"); time.sleep(0.4); click(130, 138); time.sleep(0.5); say(" api"); key("-k", "Return"); time.sleep(0.4)
     shot("s-pestanas"); click(1129, 23); time.sleep(0.5); shot("w-menu-ventana"); key("-k", "Escape"); time.sleep(0.4)
     enter("echo $((5+2)) > p10"); check("cerrar el menú de la ventana devuelve el foco", lambda: read("p10") == "7")
     click(1129, 23); time.sleep(0.4); click(1040, 145); time.sleep(0.6); shot("x-submenu"); click(1040, 115); time.sleep(0.6); shot("y-renombrar-menu"); say("web"); key("-k", "Return"); time.sleep(0.3); enter("tty > p6"); check("el menú renombra", lambda: read("p6") == read("p2"))
-    click(180, 96); time.sleep(0.5); combo("alt", "9"); time.sleep(0.3); enter("tty > p11"); check("la × cierra una pestaña sin elegirla antes", lambda: read("p11") == read("p2")); shot("s2-cerrada")
+    click(180, 117); time.sleep(0.5); combo("alt", "9"); time.sleep(0.3); enter("tty > p11"); check("la × cierra una pestaña sin elegirla antes", lambda: read("p11") == read("p2")); shot("s2-cerrada")
     cursor("set", 200, 500); cursor("press", "button1"); [cursor("move", 20, 0) for _ in range(5)]; cursor("release", "button1"); time.sleep(0.4); shot("t-ancho")
     key("-k", "F8"); enter("cd /usr/share; tty > ~/p7"); time.sleep(1); combo("ctrl+shift", "q")
     state = lambda: read(".local/state/antterm/tabs")
@@ -161,7 +161,7 @@ def tabs():
     app = launch(); check("al volver sigue guardada", lambda: "/usr/share" in state())
     app.kill(); app.wait()
     open(".config/antterm/config", "a").write("command-cards = true\ncommand-notifications-after = 1\n"); app = launch(); combo("ctrl+shift", "t"); time.sleep(1)
-    spot = lambda: b"".join(grab(146, 146, 16, 18)); enter("sleep 2; false"); combo("alt", "1"); time.sleep(0.4); quiet = spot()
+    spot = lambda: b"".join(grab(146, 174, 16, 18)); enter("sleep 2; false"); combo("alt", "1"); time.sleep(0.4); quiet = spot()
     check("al acabar en otra pestaña aparece la marca", lambda: spot() != quiet); shot("u1-marca")
     combo("alt", "3"); time.sleep(0.4); combo("alt", "1"); time.sleep(0.4); check("y al mirarla se quita", lambda: spot() == quiet)
     combo("alt", "1"); time.sleep(0.4); enter("pwd > ~/p8"); check("vuelve en su carpeta", lambda: read("p8") == "/usr/share"); shot("u-fijada")
@@ -177,6 +177,11 @@ def tabs():
     app = launch(); enter("stty size > ~/p12"); check("a la derecha desde el arranque, con su ancho", lambda: int((read("p12").split() or [0, 0])[1]) > 110); shot("u3-derecha")
     combo("alt", "1"); time.sleep(0.4)
     combo("ctrl+shift", "w"); time.sleep(0.6); shot("v-cerrar-fijada"); key("-k", "Return"); check("al cerrarla y confirmar se olvida", lambda: "/usr/share" not in state())
+    app.kill(); app.wait()
+    # Soltar una pestaña en el centro de otra crea un grupo, con el nombre listo para escribir
+    open(".config/antterm/config", "w").write(settings); app = launch(); combo("ctrl+shift", "t"); time.sleep(0.8)
+    cursor("set", 80, 73); cursor("press", "button1"); [cursor("move", 0, 11) for _ in range(4)]; shot("v2-agrupar"); cursor("release", "button1"); time.sleep(0.4); say("juntas"); key("-k", "Return"); time.sleep(0.3)
+    key("-k", "F8"); shot("v3-agrupadas"); check("soltar una sobre otra las agrupa con el nombre que se escribe", lambda: "juntas" in state()); enter("tty > ~/p13"); check("y el foco vuelve al terminal", lambda: read("p13").startswith("/dev/pts/"))
     app.kill(); app.wait()
 def history():
     """Histórico, con la app terminada de golpe."""

@@ -37,7 +37,10 @@ pub struct App {
     pub history: RefCell<Option<Rc<History>>>,
     /// Las que había abiertas al acabar la vez anterior.
     last_session: RefCell<Vec<String>>,
+    /// Repositorio y rama de una carpeta. Las pruebas la sustituyen.
+    pub find_place: RefCell<FindPlace>,
 }
+pub type FindPlace = std::sync::Arc<dyn Fn(&str) -> Option<git::head::Place> + Send + Sync>;
 impl App {
     pub fn config(&self) -> Rc<Config> {
         self.config.borrow().clone()
@@ -62,7 +65,8 @@ impl App {
             "show_history" => self.show_history(),
             "open_config" => self.open_config(),
             "reload_config" => self.reload(Config::load()),
-            "tab_position" => self.set_tab_position(arg),
+            "tab_position" => self.set_bar("tab-position", arg),
+            "tab_groups" => self.set_bar("tab-groups", arg),
             _ => self.current().iter().for_each(|w| w.perform(name, arg)),
         }
     }
@@ -157,27 +161,33 @@ impl App {
         ui::alert(self.current().map(|w| w.win.clone().upcast()).as_ref(), title, text)
     }
     /// Cambia la barra al momento y lo guarda en la configuración, sin tocar el resto.
-    fn set_tab_position(&self, p: &str) {
-        if !["top", "left", "right"].contains(&p) {
-            return;
+    fn set_bar(&self, key: &str, value: &str) {
+        let mut c = (*self.config()).clone();
+        match (key, value) {
+            ("tab-position", "top" | "left" | "right") => c.tab_position = value.into(),
+            ("tab-groups", "manual" | "repository") => c.tab_groups = value.into(),
+            _ => return,
         }
-        let c = Rc::new(Config { tab_position: p.into(), ..(*self.config()).clone() });
+        let c = Rc::new(c);
         self.config.replace(c.clone());
-        self.show_position();
+        self.show_bar();
         self.windows.borrow().iter().for_each(|w| w.place_bar(&c));
-        if let Err(e) = Config::save_value(&Config::default_path(), "tab-position", p, include_str!("../data/config.example")) {
-            self.alert("No se pudo guardar la posición", &format!("{e}\nSe aplica solo en esta sesión."))
+        if let Err(e) = Config::save_value(&Config::default_path(), key, value, include_str!("../data/config.example")) {
+            self.alert("No se pudo guardar la configuración", &format!("{e}\nSe aplica solo en esta sesión."))
         }
     }
-    /// Marca la posición actual en el menú.
-    fn show_position(&self) {
-        if let Some(a) = self.gtk.lookup_action("tab-position").and_downcast::<gio::SimpleAction>() {
-            a.set_state(&self.config().tab_position.to_variant())
+    /// Marca en el menú la posición y el modo de agrupar.
+    fn show_bar(&self) {
+        let c = self.config();
+        for (name, value) in [("tab-position", &c.tab_position), ("tab-groups", &c.tab_groups)] {
+            if let Some(a) = self.gtk.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                a.set_state(&value.to_variant())
+            }
         }
     }
     fn tab(self: &Rc<Self>, l: Launch) {
         match self.current() {
-            Some(w) => drop(w.add_tab(l)),
+            Some(w) => drop(w.add_tab(l, w.current().as_ref())),
             None => drop(Window::new(self, l)),
         }
     }
@@ -196,7 +206,7 @@ impl App {
     pub fn reload(&self, c: Config) {
         let c = Rc::new(c);
         let old = self.config.replace(c.clone());
-        self.show_position();
+        self.show_bar();
         ui::style(&c);
         self.windows.borrow().iter().for_each(|w| w.apply(&c));
         if (c.tab_history, c.tab_history_days, c.tab_history_size) != (old.tab_history, old.tab_history_days, old.tab_history_size) {
@@ -207,11 +217,19 @@ impl App {
         self.notifier.apply(self, &c);
         self.show_errors()
     }
-    fn show_errors(&self) {
+    /// Lo que no se pudo aplicar de la configuración.
+    pub fn problems(&self) -> Vec<String> {
         let c = self.config();
-        if !c.errors.is_empty() {
-            let text = c.errors.iter().take(12).cloned().collect::<Vec<_>>().join("\n") + "\n\nEl resto de opciones se ha aplicado.";
-            ui::alert(self.current().map(|w| w.win.clone().upcast()).as_ref(), "Hay errores en la configuración", &text)
+        let mut e = c.errors.clone();
+        if self.current().is_some_and(|w| draw::resolve(&w.win.create_pango_context(), &c.font_family).is_none()) {
+            e.push(format!("font-family: «{}» no está instalada; se usa la del sistema", c.font_family))
+        }
+        e
+    }
+    fn show_errors(&self) {
+        let e = self.problems();
+        if !e.is_empty() {
+            self.alert("Hay errores en la configuración", &(e.into_iter().take(12).collect::<Vec<_>>().join("\n") + "\n\nEl resto de opciones se ha aplicado."))
         }
     }
     fn open_config(self: &Rc<Self>) {
@@ -293,7 +311,7 @@ fn main() -> glib::ExitCode {
         flags |= gio::ApplicationFlags::NON_UNIQUE
     }
     let gtk = gtk::Application::new(Some("dev.antterm.app"), flags);
-    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), notifier: Notifier::default(), history: RefCell::default(), last_session: RefCell::default() });
+    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), notifier: Notifier::default(), history: RefCell::default(), last_session: RefCell::default(), find_place: RefCell::new(std::sync::Arc::new(|d| git::head::place(d.as_ref()))) });
 
     let (a, testing) = (app.clone(), smoke.is_some());
     gtk.connect_startup(move |g| {
@@ -316,14 +334,16 @@ fn main() -> glib::ExitCode {
             }
         });
         g.add_action(&run);
-        let place = gio::SimpleAction::new_stateful("tab-position", Some(glib::VariantTy::STRING), &a.config().tab_position.to_variant());
-        let me = Rc::downgrade(&a);
-        place.connect_activate(move |_, v| {
-            if let (Some(a), Some(s)) = (me.upgrade(), v.and_then(|v| v.str())) {
-                a.perform(&format!("tab_position:{s}"))
-            }
-        });
-        g.add_action(&place);
+        for (name, action, value) in [("tab-position", "tab_position", a.config().tab_position.clone()), ("tab-groups", "tab_groups", a.config().tab_groups.clone())] {
+            let x = gio::SimpleAction::new_stateful(name, Some(glib::VariantTy::STRING), &value.to_variant());
+            let me = Rc::downgrade(&a);
+            x.connect_activate(move |_, v| {
+                if let (Some(a), Some(s)) = (me.upgrade(), v.and_then(|v| v.str())) {
+                    a.perform(&format!("{action}:{s}"))
+                }
+            });
+            g.add_action(&x)
+        }
         let show = gio::SimpleAction::new("show-pane", Some(glib::VariantTy::STRING));
         let me = Rc::downgrade(&a);
         show.connect_activate(move |_, v| {
@@ -335,6 +355,15 @@ fn main() -> glib::ExitCode {
         if !testing {
             a.start_history()
         }
+        // Un cambio de rama hecho en otro programa.
+        let me = Rc::downgrade(&a);
+        glib::timeout_add_seconds_local(3, move || {
+            let Some(a) = me.upgrade() else { return glib::ControlFlow::Break };
+            if a.windows.borrow().iter().any(|w| w.win.is_active()) {
+                a.all_tabs().iter().for_each(|t| t.refresh_place())
+            }
+            glib::ControlFlow::Continue
+        });
         let saved = tabs::load(&tabs::state_path());
         a.stored.replace(saved.clone());
         a.parked.replace(saved);

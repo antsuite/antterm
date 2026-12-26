@@ -37,12 +37,50 @@ impl TabColor {
     }
 }
 
-/// Dónde queda la pestaña `from` al llevarla a `to`: las fijadas van siempre primero.
-/// `pinned` ya incluye el cambio, si lo hay; el resultado es el índice una vez quitada `from`.
-pub fn place(pinned: &[bool], from: usize, to: usize) -> usize {
-    let first = pinned.iter().enumerate().filter(|(i, p)| *i != from && **p).count();
-    let last = pinned.len().saturating_sub(1);
-    if pinned.get(from) == Some(&true) { to.min(first) } else { to.max(first).min(last) }
+/// Colores de una pestaña en la barra.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub fill: u32,
+    pub text: u32,
+    /// El de la segunda línea.
+    pub detail: u32,
+}
+fn mix(a: u32, b: u32, f: f64) -> u32 {
+    [16, 8, 0].iter().fold(0, |o, s| {
+        let (x, y) = ((a >> s & 0xFF) as f64, (b >> s & 0xFF) as f64);
+        o | ((x + (y - x) * f).round() as u32) << s
+    })
+}
+/// Contraste entre dos colores, de 1 a 21, como lo define WCAG.
+pub fn contrast(a: u32, b: u32) -> f64 {
+    let light = |c: u32| {
+        let v = |s: u32| {
+            let x = (c >> s & 0xFF) as f64 / 255.0;
+            if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * v(16) + 0.7152 * v(8) + 0.0722 * v(0) + 0.05
+    };
+    let (a, b) = (light(a), light(b));
+    if a > b { a / b } else { b / a }
+}
+/// `background`: el del terminal. El color tiñe la pestaña; el texto conserva un contraste de 4,5 siempre que se puede.
+pub fn look(background: u32, color: Option<u32>, selected: bool) -> Look {
+    let ink = if contrast(background, 0xFF_FFFF) >= contrast(background, 0) { 0xFF_FFFF } else { 0 };
+    let plain = mix(background, ink, if selected { 0.16 } else { 0.05 });
+    let mut part: f64 = match color {
+        Some(_) => if selected { 0.45 } else { 0.2 },
+        None => 0.0,
+    };
+    loop {
+        let fill = color.map_or(plain, |c| mix(plain, c, part));
+        let on = |from: f64| (0..=20).map(|i| mix(fill, ink, (from + i as f64 * 0.05).min(1.0))).find(|c| contrast(*c, fill) >= 4.5);
+        match (on(if selected { 0.95 } else { 0.8 }), on(0.6)) {
+            (Some(text), Some(detail)) => return Look { fill, text, detail },
+            _ if part <= 0.0 => return Look { fill, text: ink, detail: ink },
+            _ => part = (part - 0.05).max(0.0),
+        }
+    }
 }
 
 /// Si la carpeta actual dice algo: falso mientras el shell siga donde cayó por no existir la suya.
@@ -69,6 +107,9 @@ pub struct SavedTab {
     pub directory: Option<String>,
     /// Su entrada en el histórico: de ahí sale el contenido.
     pub history: Option<String>,
+    /// El que le puso el usuario, y si estaba plegado.
+    pub group: Option<String>,
+    pub folded: bool,
 }
 
 pub fn state_path() -> PathBuf {
@@ -89,7 +130,9 @@ pub fn load(path: &Path) -> Vec<SavedTab> {
         let (color, name, directory) = (f.next()?, f.next()?, f.next()?);
         let color = if color.is_empty() { None } else { Some(TabColor::parse(color)?) };
         let history = f.next().filter(|h| crate::history::valid(h)).map(Into::into);
-        f.next().is_none().then(|| SavedTab { name: field(name), color, directory: field(directory), history })
+        let group = f.next().and_then(field);
+        let folded = if group.is_some() { match f.next()? { "folded" => true, "" => false, _ => return None } } else { false };
+        f.next().is_none().then(|| SavedTab { name: field(name), color, directory: field(directory), history, group, folded })
     };
     String::from_utf8_lossy(&data).lines().filter(|l| !l.starts_with('#')).filter_map(line).collect()
 }
@@ -97,11 +140,14 @@ pub fn save(path: &Path, tabs: &[SavedTab]) -> Result<(), String> {
     let mut s = String::from("# antTerm: pestañas fijadas\n");
     for t in tabs {
         let text = |v: &Option<String>| v.as_deref().map(escape).unwrap_or_default();
-        s += &format!("{}\t{}\t{}\n", t.color.map_or("", |c| c.id()), text(&t.name), text(&t.directory));
-        if let Some(h) = &t.history {
-            s.pop();
-            s += &format!("\t{h}\n")
+        s += &format!("{}\t{}\t{}", t.color.map_or("", |c| c.id()), text(&t.name), text(&t.directory));
+        if t.history.is_some() || t.group.is_some() {
+            s += &format!("\t{}", t.history.as_deref().unwrap_or_default())
         }
+        if t.group.is_some() {
+            s += &format!("\t{}\t{}", text(&t.group), if t.folded { "folded" } else { "" })
+        }
+        s.push('\n')
     }
     replace(path, s.as_bytes(), 0o600)
 }

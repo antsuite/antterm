@@ -71,6 +71,8 @@ pub struct Entry {
     pub name: Option<String>,
     pub color: Option<TabColor>,
     pub pinned: bool,
+    /// El grupo que le puso el usuario.
+    pub tab_group: Option<String>,
     pub layout: Panes,
     pub panes: Vec<SavedPane>,
     /// Segundos Unix.
@@ -97,7 +99,7 @@ impl Entry {
             s += &format!("pane\t{}\t{}\n", opt(&p.directory), opt(&p.command))
         }
         let closed = self.closed.map(|t| t.to_string()).unwrap_or_default();
-        s + &format!("updated\t{}\nclosed\t{closed}\ngroup\t{}\norder\t{}\nby_app\t{}\nrun\t{run}\n", self.updated, self.group, self.order, self.by_app)
+        s + &format!("updated\t{}\nclosed\t{closed}\ngroup\t{}\norder\t{}\nby_app\t{}\ntab_group\t{}\nrun\t{run}\n", self.updated, self.group, self.order, self.by_app, opt(&self.tab_group))
     }
     /// La entrada y la ejecución que la guardó.
     fn read(id: &str, text: &str) -> Option<(Entry, String)> {
@@ -118,7 +120,7 @@ impl Entry {
         let closed = get("closed")?;
         let e = Entry {
             id: id.into(), title: field(get("title")?).unwrap_or_default(), name: field(get("name")?),
-            color: if color.is_empty() { None } else { Some(TabColor::parse(color)?) }, pinned: get("pinned")? == "true", layout, panes,
+            color: if color.is_empty() { None } else { Some(TabColor::parse(color)?) }, pinned: get("pinned")? == "true", tab_group: get("tab_group").and_then(field), layout, panes,
             updated: get("updated")?.parse().ok()?, closed: if closed.is_empty() { None } else { Some(closed.parse().ok()?) },
             group: get("group")?.into(), order: get("order")?.parse().ok()?, by_app: get("by_app")? == "true",
         };

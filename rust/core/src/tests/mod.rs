@@ -1,5 +1,6 @@
 mod cards;
 mod git;
+mod groups;
 mod history;
 mod layout;
 mod notify;

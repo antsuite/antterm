@@ -81,7 +81,7 @@ final class HistoryModel: ObservableObject {
     private func loadPreview() {
         look.cancel(); let ticket = Ticket(); look = ticket
         guard let id = selected, let store = recorder.store else { preview = []; return }
-        let colors = theme.colors, font = NSFont(name: config.fontFamily, size: 12) ?? .monospacedSystemFont(ofSize: 12, weight: .regular)
+        let colors = theme.colors, font = FontSet.resolve(config.fontFamily, 12) as NSFont? ?? .monospacedSystemFont(ofSize: 12, weight: .regular)
         queue.async { [weak self] in
             guard !ticket.isCancelled, let e = store.get(id) else { return }
             let panes = e.panes.enumerated().map { i, p in

@@ -43,6 +43,9 @@
 # tab-position = top
 # Ancho inicial de la barra vertical, de 120 a 400
 # tab-bar-width = 200
+# tab-groups: cómo se agrupan las pestañas. manual: en los grupos que hagas tú. repository: solas, por el repositorio Git
+# en el que están. También se cambia desde el menú; los grupos hechos a mano se conservan.
+# tab-groups = manual
 
 # Histórico: guarda las pestañas cerradas con su contenido, sin cifrar y solo legible por ti, para volver a abrirlas.
 # Con false deja de guardar y borra lo guardado de las pestañas abiertas.

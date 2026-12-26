@@ -104,7 +104,7 @@ final class Recorder {
         }
         t.written = now; t.savedAt = Date()
         if bytes > 0 { t.savedBytes = bytes }
-        let e = HistoryEntry(id: id, title: t.automaticTitle, name: t.name, color: t.color, pinned: t.pinned, layout: t.layout, panes: t.panes.map(\.saved),
+        let e = HistoryEntry(id: id, title: t.automaticTitle, name: t.name, color: t.color, pinned: t.pinned, tabGroup: t.group, layout: t.layout, panes: t.panes.map(\.saved),
                              updated: HistoryDate.now, closed: nil, group: "", order: 0, byApp: false)
         return (e, texts)
     }
@@ -127,7 +127,7 @@ final class Recorder {
     func closePane(_ v: TerminalView, of t: TerminalTab) {
         guard isOn, let store, v.session.used || v.restored else { return }
         let now = HistoryDate.now
-        let e = HistoryEntry(id: store.newID(), title: v.title, name: nil, color: t.color, pinned: false, layout: .one(0), panes: [v.saved],
+        let e = HistoryEntry(id: store.newID(), title: v.title, name: nil, color: t.color, pinned: false, tabGroup: t.group, layout: .one(0), panes: [v.saved],
                              updated: now, closed: now, group: store.newID(), order: 0, byApp: false)
         write([(e, [v.session.withTerminal { $0.snapshot() }])], store)
     }
@@ -181,7 +181,7 @@ extension TerminalTab {
             }
         }
         self.init(config: config, panes: views, tree: walk(e.layout))
-        name = e.name; color = e.color; pinned = e.pinned
+        name = e.name; color = e.color; pinned = e.pinned; group = e.tabGroup
         if let d = saved(for: e), Self.existing(d) == nil { missing = d }
     }
     private func saved(for e: HistoryEntry) -> String? { zip(panes, e.panes).first { $0.0 === active }?.1.directory }

@@ -2,6 +2,7 @@
 //! Los punteros los crea y los usa solo el módulo Swift TerminalCore, que garantiza su validez.
 #![allow(clippy::missing_safety_doc)]
 mod git;
+mod groups;
 mod history;
 mod notify;
 mod wire;
@@ -635,6 +636,7 @@ fn write_config(c: &Config) -> AntBuf {
     w.str(&c.option_as_alt);
     w.str(&c.git_panel);
     w.str(&c.tab_position);
+    w.str(&c.tab_groups);
     w.opt(c.command.as_ref(), |w, s| w.str(s));
     w.opt(c.working_directory.as_ref(), |w, s| w.str(s));
     w.list(c.keybinds.iter(), |w, (k, a)| {
@@ -673,11 +675,6 @@ pub unsafe extern "C" fn ant_config_save(p: *const u8, n: usize) -> AntBuf {
 // --- Pestañas
 
 #[no_mangle]
-pub unsafe extern "C" fn ant_tab_place(pinned: *const u8, n: usize, from: usize, to: usize) -> usize {
-    let pinned: Vec<bool> = input(pinned, n).iter().map(|b| *b != 0).collect();
-    tabs::place(&pinned, from, to)
-}
-#[no_mangle]
 pub unsafe extern "C" fn ant_tab_name(p: *const u8, n: usize) -> AntBuf {
     tabs::clean_name(&text(p, n)).into()
 }
@@ -702,7 +699,9 @@ pub extern "C" fn ant_tabs_load() -> AntBuf {
         w.opt(t.name.as_ref(), |w, s| w.str(s));
         w.opt(t.color, |w, c| w.str(c.id()));
         w.opt(t.directory.as_ref(), |w, s| w.str(s));
-        w.opt(t.history.as_ref(), |w, s| w.str(s))
+        w.opt(t.history.as_ref(), |w, s| w.str(s));
+        w.opt(t.group.as_ref(), |w, s| w.str(s));
+        w.bool(t.folded)
     });
     w.0.into()
 }
@@ -714,6 +713,8 @@ pub unsafe extern "C" fn ant_tabs_save(p: *const u8, n: usize) -> AntBuf {
         color: r.opt(|r| r.str()).and_then(|c| TabColor::parse(&c)),
         directory: r.opt(|r| r.str()),
         history: r.opt(|r| r.str()),
+        group: r.opt(|r| r.str()),
+        folded: r.bool(),
     });
     tabs::save(&tabs::state_path(), &list).err().into()
 }

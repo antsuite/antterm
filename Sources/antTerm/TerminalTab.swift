@@ -15,6 +15,14 @@ final class TerminalTab: TerminalViewDelegate {
     var name: String? { didSet { showTitle() } }
     var color: TabColor?
     var pinned = false
+    /// El grupo que le puso el usuario; se conserva aunque ahora se agrupe por repositorio.
+    var group: String?
+    /// Con el que está colocada en la barra: el suyo o la raíz de su repositorio.
+    var key: String?
+    /// Vuelve de una sesión anterior con su grupo plegado.
+    var startsFolded = false
+    /// Ya se leyó dónde está alguna vez.
+    var settled = false
     /// Lo que pasó en ella sin que se mirara.
     var mark: Notice.Mark? { didSet { owner?.bar.reload() } }
     private(set) var automaticTitle = "antTerm"
@@ -28,7 +36,8 @@ final class TerminalTab: TerminalViewDelegate {
             lastDirectory = d
             if missing != nil, Tabs.moved(d, configured: active?.config.workingDirectory) { missing = nil }
         }
-        return SavedTab(name: name, color: color, directory: missing ?? lastDirectory, history: historyID)
+        return SavedTab(name: name, color: color, directory: missing ?? lastDirectory, history: historyID,
+                        group: group, folded: group.map { owner?.isFolded($0) ?? startsFolded } ?? false)
     }
 
     // Lo que lleva el histórico (`Recorder`).
@@ -61,6 +70,43 @@ final class TerminalTab: TerminalViewDelegate {
             git.isVisible = isShown && root.isSideVisible
         }
     }
+    // MARK: Rama
+
+    /// Repositorio y rama del panel activo.
+    private(set) var place: Place?
+    /// La segunda línea: la rama o, sin ella, la carpeta.
+    var detail: (text: String, isBranch: Bool) {
+        if let b = place?.branch { return (b, true) }
+        return (((missing ?? lastPlace ?? lastDirectory ?? "") as NSString).abbreviatingWithTildeInPath, false)
+    }
+    private var lastPlace: String?, lookup: Lookup?
+    private enum Lookup { case waiting, running, again }
+    /// Las pruebas la sustituyen.
+    static var findPlace: @Sendable (String) -> Place? = { Place(directory: $0) }
+    /// Lee la rama en segundo plano. Una lectura a la vez: si el disco no responde, queda lo último que se supo.
+    func refreshPlace() {
+        guard lookup == nil else { if lookup == .running { lookup = .again }; return }
+        lookup = .waiting
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, let v = self.active else { return }
+            self.lookup = .running
+            let dir = v.session.workingDirectory, find = Self.findPlace
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let p = dir.flatMap(find)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    let again = self.lookup == .again
+                    self.lookup = nil
+                    // Si mientras tanto se pasó a otro panel, vale la lectura siguiente.
+                    if v === self.active, dir != nil, p != self.place || dir != self.lastPlace { self.place = p; self.lastPlace = dir; self.owner?.placeChanged(self) }
+                    if again || v !== self.active { self.refreshPlace() }
+                }
+            }
+        }
+    }
+    /// Una pestaña nueva empieza en la carpeta de otra: hasta leer la suya, es el mismo sitio.
+    func inherit(_ t: TerminalTab) { group = t.group; place = t.place; lastPlace = t.lastPlace; settled = t.settled }
+
     func shutdown() { saveTimer?.invalidate(); git.close(); panes.forEach { $0.shutdown() } }
 
     private func add(_ v: TerminalView) { v.delegate = self; panes.append(v); container.addSubview(v) }
@@ -180,6 +226,7 @@ final class TerminalTab: TerminalViewDelegate {
         guard let v = active else { return }
         let t = v.title
         if automaticTitle != t { automaticTitle = t; showTitle() }
+        refreshPlace()
         if pinned { AppDelegate.shared.tabsChanged() } // la carpeta se recuerda
     }
     private func showTitle() { owner?.titleChanged(self) }
