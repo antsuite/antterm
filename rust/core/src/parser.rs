@@ -20,6 +20,7 @@ const MAX_STRING: usize = 1 << 20;
 
 impl Terminal {
     pub fn feed(&mut self, bytes: &[u8]) {
+        self.changes += 1;
         let mut i = 0;
         while i < bytes.len() {
             if self.state == Ground {
@@ -737,7 +738,7 @@ impl Terminal {
         if let Some(q) = s.strip_prefix("$q") {
             // DECRQSS
             let r = match q {
-                "m" => format!("{}m", self.pen_sgr()),
+                "m" => format!("{}m", sgr(&self.pen)),
                 "r" => format!("{};{}r", self.top + 1, self.bottom + 1),
                 "s" => format!("{};{}s", self.left + 1, self.right + 1),
                 " q" => {
@@ -768,31 +769,32 @@ impl Terminal {
             }
         }
     }
-    fn pen_sgr(&self) -> String {
-        let mut out = vec!["0".to_string()];
-        for (f, n) in [(BOLD, 1), (FAINT, 2), (ITALIC, 3), (BLINK, 5), (INVERSE, 7), (INVISIBLE, 8), (STRIKE, 9), (OVERLINE, 53)] {
-            if self.pen.has(f) {
-                out.push(n.to_string())
-            }
-        }
-        match self.pen.underline() {
-            0 => {}
-            1 => out.push("4".into()),
-            u => out.push(format!("4:{u}")),
-        }
-        for (c, base) in [(self.pen.fg, 38), (self.pen.bg, 48), (self.pen.ul, 58)] {
-            let i = c & 0xFF;
-            match c >> 24 {
-                1 if base == 58 || i > 15 => out.push(format!("{base}:5:{i}")),
-                1 => out.push((if i < 8 { base - 8 + i } else { base + 52 + i - 8 }).to_string()),
-                2 => out.push(format!("{base}:2::{}:{}:{i}", c >> 16 & 0xFF, c >> 8 & 0xFF)),
-                _ => {}
-            }
-        }
-        out.join(";")
-    }
 }
 
+/// Parámetros SGR que dejan el pincel como esta celda, desde cero.
+pub(crate) fn sgr(pen: &Cell) -> String {
+    let mut out = vec!["0".to_string()];
+    for (f, n) in [(BOLD, 1), (FAINT, 2), (ITALIC, 3), (BLINK, 5), (INVERSE, 7), (INVISIBLE, 8), (STRIKE, 9), (OVERLINE, 53)] {
+        if pen.has(f) {
+            out.push(n.to_string())
+        }
+    }
+    match pen.underline() {
+        0 => {}
+        1 => out.push("4".into()),
+        u => out.push(format!("4:{u}")),
+    }
+    for (c, base) in [(pen.fg, 38), (pen.bg, 48), (pen.ul, 58)] {
+        let i = c & 0xFF;
+        match c >> 24 {
+            1 if base == 58 || i > 15 => out.push(format!("{base}:5:{i}")),
+            1 => out.push((if i < 8 { base - 8 + i } else { base + 52 + i - 8 }).to_string()),
+            2 => out.push(format!("{base}:2::{}:{}:{i}", c >> 16 & 0xFF, c >> 8 & 0xFF)),
+            _ => {}
+        }
+    }
+    out.join(";")
+}
 fn xcolor(c: u32) -> String {
     let (r, g, b) = (c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF);
     format!("rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}")
