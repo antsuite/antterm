@@ -126,6 +126,8 @@ pub struct Config {
     pub program_notifications: bool,
     /// Barra de pestañas: top | left | right.
     pub tab_position: String,
+    /// `manual` o `repository`.
+    pub tab_groups: String,
     /// Ancho inicial de la barra vertical.
     pub tab_bar_width: f64,
     /// Guardar las pestañas cerradas, cuántos días y cuántos MB.
@@ -144,7 +146,7 @@ const ACTIONS: &str = " new_window new_tab close_surface close_window close_tab 
 new_split goto_split resize_split equalize_splits toggle_split_zoom copy_to_clipboard paste_from_clipboard \
 select_all increase_font_size decrease_font_size reset_font_size clear_screen reset scroll_to_top \
 scroll_to_bottom scroll_page_up scroll_page_down start_search navigate_search toggle_fullscreen \
-toggle_git_panel rename_tab toggle_tab_pin tab_color tab_position reopen_tab reopen_session show_history previous_command next_command open_config reload_config text quit unbind ";
+toggle_git_panel rename_tab toggle_tab_pin tab_color tab_position tab_groups new_tab_group ungroup_tab toggle_tab_group reopen_tab reopen_session show_history previous_command next_command open_config reload_config text quit unbind ";
 
 #[cfg(target_os = "macos")]
 const KEYS: &str = r"cmd+n=new_window|cmd+t=new_tab|cmd+w=close_surface|cmd+alt+w=close_tab|cmd+shift+w=close_window|cmd+q=quit
@@ -214,7 +216,7 @@ impl Default for Config {
             scrollback_lines: 10_000, option_as_alt: "false".into(), copy_on_select: false, confirm_close: true,
             paste_protection: true, bold_is_bright: false, git_panel: "auto".into(), git_panel_width: 360.0, git_pull_requests: true, command_cards: true,
             command_notifications: true, command_notifications_after: 10, program_notifications: true,
-            tab_position: "top".into(), tab_bar_width: 200.0, tab_history: true, tab_history_days: 30, tab_history_size: 500,
+            tab_position: "top".into(), tab_groups: "manual".into(), tab_bar_width: 200.0, tab_history: true, tab_history_days: 30, tab_history_size: 500,
             command: None, working_directory: None, window_cols: 100, window_rows: 30, keybinds: default_keybinds(), errors: Vec::new(),
         }
     }
@@ -384,6 +386,7 @@ impl Config {
             "command-notifications-after" => range(&mut self.command_notifications_after, d.command_notifications_after, v, 1, 86_400),
             "program-notifications" => flag(&mut self.program_notifications, d.program_notifications),
             "tab-position" => choice(&mut self.tab_position, &["top", "left", "right"]),
+            "tab-groups" => choice(&mut self.tab_groups, &["manual", "repository"]),
             "tab-bar-width" => range(&mut self.tab_bar_width, d.tab_bar_width, v, 120.0, 400.0),
             "tab-history" => flag(&mut self.tab_history, d.tab_history),
             "tab-history-days" => range(&mut self.tab_history_days, d.tab_history_days, v, 1, 365),
@@ -487,4 +490,23 @@ pub fn unescape(s: &str) -> String {
         }
     }
     out
+}
+
+/// «Fira Code Light»: la familia y su peso, para cuando el nombre entero no es una familia instalada.
+pub fn split_weight(name: &str) -> Option<(&str, u16)> {
+    const WEIGHTS: [(&str, u16); 16] = [
+        ("thin", 100), ("hairline", 100), ("extralight", 200), ("ultralight", 200), ("light", 300), ("regular", 400), ("normal", 400), ("book", 400), ("retina", 450),
+        ("medium", 500), ("semibold", 600), ("demibold", 600), ("bold", 700), ("extrabold", 800), ("ultrabold", 800), ("black", 900),
+    ];
+    let name = name.trim();
+    let cuts: Vec<usize> = name.match_indices([' ', '-']).map(|(i, _)| i).collect();
+    // Primero las dos últimas palabras: «Semi Bold» no es «Bold».
+    for at in cuts.iter().rev().take(2).rev() {
+        let word = name[*at..].replace([' ', '-'], "").to_lowercase();
+        let family = name[..*at].trim_end();
+        if let Some((_, w)) = WEIGHTS.iter().find(|(n, _)| *n == word && !family.is_empty()) {
+            return Some((family, *w));
+        }
+    }
+    None
 }

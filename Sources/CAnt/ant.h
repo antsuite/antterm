@@ -127,7 +127,6 @@ double ant_luminance(uint32_t color);
 AntBuf ant_version(void);
 
 // Pestañas (rust/core/src/tabs.rs)
-size_t ant_tab_place(const uint8_t *_Nullable pinned, size_t n, size_t from, size_t to);
 AntBuf ant_tab_name(const uint8_t *_Nullable p, size_t n);
 bool ant_tab_moved(const uint8_t *_Nullable p, size_t n, const uint8_t *_Nullable configured, size_t m);
 AntBuf ant_tab_colors(void);
@@ -153,6 +152,17 @@ void ant_history_prune(const AntStore *s, size_t days, size_t megabytes);
 double ant_history_wait(size_t bytes); // segundos
 AntBuf ant_history_runs(const uint8_t *_Nullable p, size_t n, const AntColors *c, size_t last_lines);
 AntBuf ant_history_label(uint8_t kind, int64_t t); // 0 día, 1 hora, 2 nota
+
+// Grupos, repositorio y peso de la fuente (rust/ffi/src/groups.rs)
+AntBuf ant_groups_arrange(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_groups_drop(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_groups_move(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_groups_labels(const uint8_t *_Nullable p, size_t n);
+uint8_t ant_groups_worst(const uint8_t *_Nullable p, size_t n); // 255, ninguna
+typedef struct { uint32_t fill, text, detail; } AntTabLook;
+AntTabLook ant_tab_look(uint32_t background, int64_t color, bool selected); // color negativo: sin color
+AntBuf ant_place(const uint8_t *_Nullable dir, size_t n);
+AntBuf ant_font_weight(const uint8_t *_Nullable p, size_t n);
 
 // Avisos (rust/ffi/src/notify.rs)
 AntBuf ant_notice_finished(const uint8_t *_Nullable p, size_t n);

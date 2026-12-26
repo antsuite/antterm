@@ -207,7 +207,7 @@ impl Recorder {
         }
         drop(r);
         let e = Entry {
-            id, title: t.automatic_title(), name: t.name.borrow().clone(), color: t.color.get(), pinned: t.pinned.get(),
+            id, title: t.automatic_title(), name: t.name.borrow().clone(), color: t.color.get(), pinned: t.pinned.get(), tab_group: t.group.borrow().clone(),
             layout: t.splits.tree().map_or(Panes::One(0), |tree| layout(&tree, &panes)), panes: panes.iter().map(saved_pane).collect(),
             updated: unix_now(), closed: None, group: String::new(), order: 0, by_app: false,
         };
@@ -232,7 +232,7 @@ impl Recorder {
         let Some(s) = self.store().filter(|_| self.on.get() && (v.session().used() || v.restored())) else { return };
         let now = unix_now();
         let e = Entry {
-            id: s.new_id(), title: v.title(), name: None, color: t.color.get(), pinned: false, layout: Panes::One(0), panes: vec![saved_pane(v)],
+            id: s.new_id(), title: v.title(), name: None, color: t.color.get(), pinned: false, tab_group: t.group.borrow().clone(), layout: Panes::One(0), panes: vec![saved_pane(v)],
             updated: now, closed: Some(now), group: s.new_id(), order: 0, by_app: false,
         };
         let text = v.session().with(|t| t.snapshot(snapshot::MAX_LINES, snapshot::MAX_BYTES));

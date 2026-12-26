@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import Metal
+import TerminalCore
 
 struct Glyph {
     var x: Float = 0, y: Float = 0, w: Float = 0, h: Float = 0 // rectángulo en el atlas
@@ -40,10 +41,45 @@ final class FontSet {
         return names.contains(family.lowercased())
     }
 
+    /// La fuente con ese nombre: una familia, una fuente concreta o una familia con su peso («Fira Code Light»). nil si no está.
+    static func resolve(_ name: String, _ px: CGFloat) -> CTFont? {
+        if exists(name) { return CTFontCreateWithName(name as CFString, px, nil) }
+        guard let (family, weight) = fontWeight(name), exists(family) else { return nil }
+        func plain(_ s: String) -> String { s.lowercased().filter { $0 != " " && $0 != "-" } }
+        let style = plain(String(name.trimmingCharacters(in: .whitespaces).dropFirst(family.count)))
+        let members = NSFontManager.shared.availableMembers(ofFontFamily: CTFontCopyFamilyName(CTFontCreateWithName(family as CFString, 12, nil)) as String) ?? []
+        if let ps = members.first(where: { ($0[1] as? String).map(plain) == style })?[0] as? String { return CTFontCreateWithName(ps as CFString, px, nil) }
+        // Sin ese peso exacto, el más parecido.
+        let trait = [100: -0.8, 200: -0.6, 300: -0.4, 400: 0, 450: 0.1, 500: 0.23, 600: 0.3, 700: 0.4, 800: 0.56, 900: 0.62][weight] ?? 0
+        let d = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family, kCTFontTraitsAttribute: [kCTFontWeightTrait: trait]] as CFDictionary)
+        return CTFontCreateWithFontDescriptor(d, px, nil)
+    }
+
+    /// Los iconos de uso privado no tienen reserva en el sistema: se buscan en las Nerd Font instaladas.
+    static func isIcon(_ cp: UInt32) -> Bool { (0xE000...0xF8FE).contains(cp) || (0xF0000...0x10FFFD).contains(cp) } // U+F8FF es la manzana
+    private static let nerdFonts: [String] = {
+        func rank(_ n: String) -> Int { n == "Symbols Nerd Font Mono" ? 0 : n.hasPrefix("Symbols") ? 1 : n.hasSuffix("Mono") ? 2 : 3 }
+        return NSFontManager.shared.availableFontFamilies.filter { $0.contains("Nerd Font") }.sorted { (rank($0), $0) < (rank($1), $1) }
+    }()
+    private static func has(_ f: CTFont, _ text: String) -> Bool {
+        let u = Array(text.utf16); var g = [CGGlyph](repeating: 0, count: u.count)
+        return CTFontGetGlyphsForCharacters(f, u, &g, u.count)
+    }
+    /// La fuente que dibuja ese carácter, antes de las reservas del sistema.
+    private func font(_ cp: UInt32, _ style: Int, _ text: String) -> CTFont {
+        let own = fonts[style]
+        guard Self.isIcon(cp), !Self.has(own, text) else { return own }
+        return Self.nerdFonts.lazy.map { CTFontCreateWithName($0 as CFString, CTFontGetSize(own), nil) }.first { Self.has($0, text) } ?? own
+    }
+    /// Para las pruebas: si sale el cuadro de «no hay símbolo».
+    func isMissing(_ cp: UInt32) -> Bool {
+        let s = String(UnicodeScalar(cp)!) as CFString, f = CTFontCreateForString(font(cp, 0, s as String), s, CFRange(location: 0, length: CFStringGetLength(s)))
+        return !BoxDrawing.handles(cp) && CTFontCopyPostScriptName(f) as String == "LastResort"
+    }
+
     private init(family: String, px: CGFloat, adjust: Int, device: MTLDevice) {
         self.device = device
-        let base = FontSet.exists(family) ? CTFontCreateWithName(family as CFString, px, nil)
-            : NSFont.monospacedSystemFont(ofSize: px, weight: .regular) as CTFont
+        let base = FontSet.resolve(family, px) ?? NSFont.monospacedSystemFont(ofSize: px, weight: .regular) as CTFont
         func trait(_ t: CTFontSymbolicTraits) -> CTFont { CTFontCreateCopyWithSymbolicTraits(base, px, nil, t, t) ?? base }
         fonts = [base, trait(.traitBold), trait(.traitItalic), trait([.traitBold, .traitItalic])]
         var ch: UniChar = 0x4D, g: CGGlyph = 0, adv = CGSize.zero
@@ -96,7 +132,7 @@ final class FontSet {
         if BoxDrawing.handles(cp) {
             BoxDrawing.draw(cp, in: ctx, w: cellW * span, h: cellH, light: line)
         } else {
-            let attrs = [kCTFontAttributeName: fonts[style], kCTForegroundColorFromContextAttributeName: true] as [CFString: Any]
+            let attrs = [kCTFontAttributeName: font(cp, style, text), kCTForegroundColorFromContextAttributeName: true] as [CFString: Any]
             let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!)
             for run in CTLineGetGlyphRuns(line) as! [CTRun] {
                 let a = CTRunGetAttributes(run) as! [CFString: Any]
@@ -112,7 +148,13 @@ final class FontSet {
             let x = foreign ? (room - width * s) / 2 : 0
             let y = isColor ? (CGFloat(cellH) - (asc + desc) * s) / 2 + desc * s : CGFloat(baseline)
             ctx.setFillColor(gray: 1, alpha: 1)
-            ctx.translateBy(x: x, y: y); ctx.scaleBy(x: s, y: s)
+            // Los iconos se salen de lo que dicen medir: se ajustan por su tinta.
+            let ink = Self.isIcon(cp) ? CTLineGetBoundsWithOptions(line, .useGlyphPathBounds) : .null
+            if !ink.isNull, ink.width > 0, ink.minX < -1 || ink.maxX > room + 1 || ink.height > CGFloat(cellH) {
+                s = min(1, room / ink.width, CGFloat(cellH) / ink.height)
+                ctx.translateBy(x: (room - ink.width * s) / 2 - ink.minX * s, y: (CGFloat(cellH) - ink.height * s) / 2 - ink.minY * s)
+            } else { ctx.translateBy(x: x, y: y) }
+            ctx.scaleBy(x: s, y: s)
             ctx.textPosition = .zero
             CTLineDraw(line, ctx)
         }

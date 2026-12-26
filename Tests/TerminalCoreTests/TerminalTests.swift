@@ -435,7 +435,6 @@ private func hist(_ t: Terminal) -> [String] {
     @Test func colorsAndOrder() {
         #expect(TabColor.all.count == 8 && TabColor("red")?.label == "Rojo" && TabColor("none") == nil)
         #expect(Theme().tabColors.count == 8 && Theme().tabColors[0] == 0xF07178 && Theme().color(TabColor("gray")!) == 0x59637A)
-        #expect(Tabs.place([true, true, false, false], from: 3, to: 0) == 2 && Tabs.place([true, false, true], from: 2, to: 2) == 1)
         #expect(Tabs.cleanName(" a\tb ") == "a b" && Tabs.cleanName(" ") == nil)
     }
     @Test func stateAndSettingsOnDisk() throws {
@@ -488,6 +487,38 @@ private func hist(_ t: Terminal) -> [String] {
         #expect(HistoryDate.day(HistoryDate.now) == "Hoy" && HistoryDate.note(HistoryDate.now).hasPrefix("Sesión anterior · ") && HistoryDate.time(0).contains(":"))
         #expect(HistoryStore.wait(bytes: 1_000_000) == 20)
         #expect(throws: (any Error).self) { try HistoryStore(directory: "/dev/null/x") }
+    }
+}
+
+@Suite struct GroupTests {
+    @Test func lookIsReadable() {
+        let on = TabLook(background: 0x0D1017, color: 0xF07178, selected: true), off = TabLook(background: 0x0D1017, color: nil, selected: false)
+        #expect(on.fill != off.fill && on.text != on.fill && off.detail != off.fill)
+    }
+    @Test func groupsCrossTheBridge() throws {
+        func s(_ v: [(Bool, String?)]) -> [Groups.Slot] { v.map { Groups.Slot(pinned: $0.0, group: $0.1) } }
+        let v = s([(false, "b"), (false, nil), (false, "a"), (false, "b"), (true, nil), (true, "a")])
+        #expect(Groups.arrange(v) == [4, 1, 0, 3, 5, 2] && Groups.arrange([]).isEmpty)
+        let w = s([(false, nil), (false, "a"), (false, "b")])
+        #expect(Groups.drop(w, from: 0, to: 2, group: "b") == [1, 2, 0] && Groups.move(w, group: "b", to: 0) == [0, 2, 1])
+        #expect(Groups.labels(["/x/waggi/api", "/x/otro/api", "/web"]) == ["api · waggi", "api · otro", "web"])
+        #expect(Groups.worst([.done, .asked, .failed]) == .failed && Groups.worst([.done, .asked]) == .asked && Groups.worst([]) == nil)
+        #expect(Config().tabGroups == "manual" && Config().tabPosition == "top" && Config.parse("tab-groups = repository").tabGroups == "repository")
+        #expect(fontWeight("Fira Code Light")! == ("Fira Code", 300) && fontWeight("Menlo") == nil)
+
+        let dir = NSTemporaryDirectory() + "ant-grupos-\(getpid())", fm = FileManager.default
+        defer { try? fm.removeItem(atPath: dir) }
+        try fm.createDirectory(atPath: dir + "/repo/.git/worktrees/w", withIntermediateDirectories: true); try fm.createDirectory(atPath: dir + "/w", withIntermediateDirectories: true)
+        for (f, t) in [("repo/.git/HEAD", "ref: refs/heads/main"), ("repo/.git/worktrees/w/HEAD", "ref: refs/heads/otra"), ("repo/.git/worktrees/w/commondir", "../.."), ("w/.git", "gitdir: \(dir)/repo/.git/worktrees/w")] {
+            try t.write(toFile: dir + "/" + f, atomically: true, encoding: .utf8)
+        }
+        let a = try #require(Place(directory: dir + "/repo")), b = try #require(Place(directory: dir + "/w"))
+        #expect(a.root == b.root && a.root.hasSuffix("/repo") && a.branch == "main" && b.branch == "otra" && Place(directory: dir) == nil)
+
+        let store = try HistoryStore(directory: dir + "/h")
+        let e = HistoryEntry(id: store.newID(), title: "t", name: nil, color: nil, pinned: true, tabGroup: "Waggi", layout: .one(0), panes: [SavedPane(directory: "/x", command: nil)],
+                             updated: 1, closed: 2, group: "a", order: 0, byApp: false)
+        #expect(store.save(e, ["x"]) == nil && store.get(e.id) == e)
     }
 }
 

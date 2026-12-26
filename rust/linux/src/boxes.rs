@@ -3,7 +3,7 @@ use crate::draw::rect;
 use gtk::{gdk, prelude::*};
 
 pub fn handles(cp: u32) -> bool {
-    matches!(cp, 0x2500..=0x259F | 0x2800..=0x28FF | 0xE0B0..=0xE0B3)
+    matches!(cp, 0x2500..=0x259F | 0x2800..=0x28FF | 0xE0A0 | 0xE0B0..=0xE0B3)
 }
 
 /// Medidas en píxeles físicos; `y` crece hacia arriba dentro de la celda, como en la versión de macOS.
@@ -106,6 +106,22 @@ impl Pen<'_> {
                         self.fill((px - d as f64 / 2.0).round() as i32, (py - d as f64 / 2.0).round() as i32, d, d)
                     }
                 }
+            }
+            // Rama: un tronco y otra que sale de él, con flecha.
+            0xE0A0 => {
+                let c = self.cairo();
+                c.set_line_width((self.t as f64).max(fw * 0.12));
+                c.set_line_cap(gtk::cairo::LineCap::Round);
+                c.set_line_join(gtk::cairo::LineJoin::Round);
+                let (a, b, tip, head) = (fw * 0.26, fw * 0.74, fh * 0.76, fw * 0.2);
+                c.move_to(a, fh * 0.18);
+                c.line_to(a, fh * 0.82);
+                c.move_to(a, fh * 0.3);
+                c.curve_to(a, fh * 0.52, b, fh * 0.42, b, tip);
+                c.move_to(b - head, tip - head);
+                c.line_to(b, tip);
+                c.line_to((b + head).min(fw * 0.94), tip - head);
+                let _ = c.stroke();
             }
             0xE0B0..=0xE0B3 => {
                 let c = self.cairo();

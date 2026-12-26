@@ -91,6 +91,7 @@ pub fn start(app: Rc<App>, dir: String) {
         git(&t).await;
         cards::cards(&t).await;
         tabs::tabs(&t).await;
+        tabs::groups(&t).await;
         history::history(&t).await;
         notify::notify(&t).await;
         println!("{} correctas, {} con fallo", t.ok.get(), t.bad.get());

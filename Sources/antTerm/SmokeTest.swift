@@ -1,4 +1,5 @@
 import AppKit
+import os
 import GitKit
 import TerminalCore
 
@@ -691,6 +692,9 @@ final class SmokeTest {
         let pid = win.tabs[1].active!.session.pid
         win.remove(win.tabs[1]); wait("cerrar pestaña termina su shell") { win.tabs.count == 1 && kill(pid, 0) != 0 }
         tabSteps()
+        groupSteps()
+        groupEdgeSteps()
+        iconSteps()
 
         gitSteps()
         let classic = app.config
@@ -829,6 +833,12 @@ final class SmokeTest {
         check("el botón las abre", names(win).suffix(2) == ["ayer 1", "ayer 2"] && win.content.notice == nil && shows("de ayer 2") && view.session.workingDirectory == "/usr/share")
         app.offerSession(); check("y ya no queda nada que ofrecer", win.content.notice == nil)
 
+        // Su grupo
+        newTab(); win.rename(ctl, "con grupo"); win.setGroup(ctl, "api"); run("echo agrupada"); wait("se ejecuta") { shows("\nagrupada") }
+        win.remove(ctl); check("cerrada, su grupo se va", win.groups.isEmpty); app.perform("reopen_tab"); pump(0.5)
+        check("reabrirla la devuelve a su grupo", ctl.name == "con grupo" && ctl.group == "api" && win.groups.map(\.key) == ["api"])
+        win.remove(ctl); r.clear(); check("con todo limpio", win.groups.isEmpty)
+
         historyWindowSteps(store)
 
         // Sin histórico
@@ -924,7 +934,7 @@ final class SmokeTest {
         run("sleep 1.1; false"); win.select(a); wait("en otra pestaña, avisa") { sent.count == 1 }
         check("dice que falló, cuánto y dónde", sent.first.map { $0.0.title == "✗ sleep 1.1; false" && $0.0.body.hasPrefix("Falló (1) · 1 s · b · ") && $0.1 == v.id } == true && b.mark == .failed)
         let item = win.bar.subviews.first!.subviews.first { ($0.accessibilityLabel() ?? "").hasPrefix("b, ") }
-        check("el lector de pantalla también lo dice", item?.accessibilityLabel() == "b, falló"); barShot("avisos-arriba")
+        check("el lector de pantalla también lo dice", item?.accessibilityLabel()?.hasSuffix(", falló") == true); barShot("avisos-arriba")
         a.mark = .done; app.perform("tab_position:left"); barShot("avisos-vertical"); app.perform("tab_position:top"); a.mark = nil
         win.select(b); check("mirarla quita la marca y retira el aviso", b.mark == nil && gone == [v.id])
 
@@ -976,7 +986,7 @@ final class SmokeTest {
     }
     private func middle(_ t: TerminalTab) -> NSPoint { let f = win.bar.frame(of: t); return NSPoint(x: f.midX, y: f.midY) }
     private func click(_ t: TerminalTab, times: Int = 1) {
-        for n in 1...times { let v = barMouse(.leftMouseDown, middle(t), clicks: n); if n < times { _ = barMouse(.leftMouseUp, middle(t), to: v) } }
+        for n in 1...times { let p = middle(t), v = barMouse(.leftMouseDown, p, clicks: n); _ = barMouse(.leftMouseUp, p, to: v) }
     }
     /// La ventana entera, sin los terminales, que dibuja Metal.
     private func windowImage() -> NSBitmapImageRep {
@@ -1055,15 +1065,15 @@ final class SmokeTest {
         win.select(a); win.setColor(a, TabColor("red")); win.setColor(b, TabColor("blue")); win.setPinned(original, true)
         let strip = { () -> UInt32 in
             let f = self.win.bar.convert(self.win.bar.frame(of: a), to: self.win.content), r = self.windowImage(), k = CGFloat(r.pixelsWide) / self.win.content.bounds.width
-            let c = r.colorAt(x: Int((f.minX + 1) * k), y: Int(f.midY * k))!.usingColorSpace(.sRGB)!
+            let c = r.colorAt(x: Int((f.minX + 9) * k), y: Int((f.minY + 4) * k))!.usingColorSpace(.sRGB)!
             return UInt32((c.redComponent * 255).rounded()) << 16 | UInt32((c.greenComponent * 255).rounded()) << 8 | UInt32((c.blueComponent * 255).rounded())
         }
         // Con margen: la captura pasa por el perfil de color de la pantalla.
         let near = { (x: UInt32, y: UInt32) in [16, 8, 0].allSatisfy { abs(Int(x >> $0 & 0xFF) - Int(y >> $0 & 0xFF)) < 26 } }
-        let red = strip(); check(String(format: "franja del color del tema (%06x)", red), near(red, 0xF07178))
+        let red = strip(), tint = TabLook(background: win.bar.base, color: 0xF07178, selected: true).fill; check(String(format: "teñida del color del tema (%06x, %06x)", red, tint), near(red, tint))
         barShot("pestanas-izquierda"); app.perform("tab_position:right"); barShot("pestanas-derecha"); app.perform("tab_position:top"); barShot("pestanas-arriba")
         app.perform("tab_position:left"); let dark = app.config; app.reload(Config.parse("theme = ant-light\ntab-position = left\ncommand-cards = false")); barShot("pestanas-claro"); app.reload(dark)
-        app.perform("tab_color:none"); check("sin color no hay franja", !near(strip(), 0xF07178))
+        app.perform("tab_color:none"); check("sin color no se tiñe", !near(strip(), tint))
 
         // La elegida se ve aunque no quepan todas
         app.perform("tab_position:top"); let whole = win.window!.frame; var tight = whole; tight.size.width = 300; win.window!.setFrame(tight, display: true)
@@ -1103,6 +1113,165 @@ final class SmokeTest {
 
         app.perform("tab_position:top"); pump(0.1); check("como al principio", win.bar.isHidden)
         run("cd /usr/lib"); pump(0.3)
+    }
+
+    // MARK: Grupos y rama
+
+    private func header(_ key: String, _ type: NSEvent.EventType = .leftMouseDown, clicks: Int = 1, to v: NSView? = nil) -> NSView? {
+        let f = win.bar.frame(ofGroup: key); return barMouse(type, NSPoint(x: f.midX, y: f.midY), clicks: clicks, to: v)
+    }
+    private func clickHeader(_ key: String, times: Int = 1) { for n in 1...times { _ = header(key, .leftMouseUp, clicks: n, to: header(key, clicks: n)) } }
+    private func drag(from a: NSPoint, to b: NSPoint, drop: Bool = true) -> NSView? {
+        let v = barMouse(.leftMouseDown, a); _ = barMouse(.leftMouseDragged, b, to: v)
+        if drop { _ = barMouse(.leftMouseUp, b, to: v) }
+        return v
+    }
+    private func tab(_ n: String) -> TerminalTab { win.tabs.first { $0.name == n }! }
+    private func open(_ n: String, _ dir: String) { app.perform("new_tab"); wait("abre \(n)") { shows("ant%") || shows(" %") }; win.rename(ctl, n); run("cd \(dir)"); let t = ctl; wait("\(n) en \(dir)") { t.active!.session.workingDirectory?.hasSuffix(dir.replacingOccurrences(of: "~", with: "")) == true } }
+
+    private func groupSteps() {
+        let settings = home + "/ajustes/config"
+        run("cd ~"); app.perform("tab_position:left"); win.rename(ctl, "x")
+        open("a", "~/tienda"); open("b", "~/proyectos/tienda-online"); open("c", "~/tienda")
+        // Rama
+        wait("la rama de cada pestaña, también ocultas") { tab("a").detail == ("main", true) && tab("b").detail == ("feature/new_changes", true) }
+        wait("sin repositorio, la carpeta") { tab("x").detail.text.hasSuffix((home as NSString).lastPathComponent) && !tab("x").detail.isBranch }
+        check("cada fila tiene dos líneas", win.bar.frame(of: tab("a")).height == 44)
+        try? "ref: refs/heads/otra\n".write(toFile: home + "/tienda/.git/HEAD", atomically: true, encoding: .utf8)
+        tab("a").refreshPlace(); wait("cambia al cambiar de rama") { tab("a").detail.text == "otra" }
+        try? "0123456789abcdef0123456789abcdef01234567\n".write(toFile: home + "/tienda/.git/HEAD", atomically: true, encoding: .utf8)
+        win.select(tab("a")); run("true"); wait("al acabar un comando, y sin rama el hash") { tab("a").detail.text == "0123456" }
+        try? "ref: refs/heads/main\n".write(toFile: home + "/tienda/.git/HEAD", atomically: true, encoding: .utf8)
+        tab("a").refreshPlace(); tab("c").refreshPlace(); wait("vuelve") { tab("a").detail.text == "main" && tab("c").detail.text == "main" }
+        // Un disco que no responde
+        let real = TerminalTab.findPlace, gate = DispatchSemaphore(value: 0), calls = OSAllocatedUnfairLock(initialState: 0)
+        TerminalTab.findPlace = { d in guard d.hasSuffix("tienda-online") else { return real(d) }; calls.withLock { $0 += 1 }; gate.wait(); return nil }
+        for _ in 0..<5 { tab("b").refreshPlace(); pump(0.25) }
+        check("con el disco colgado, una lectura y lo último que se supo", calls.withLock { $0 } == 1 && tab("b").detail.text == "feature/new_changes")
+        TerminalTab.findPlace = real; gate.signal(); wait("y se recupera") { tab("b").place != nil }; pump(0.5); check("con su rama", tab("b").detail.text == "feature/new_changes")
+
+        // A mano
+        check("sin grupos no hay cabeceras", win.groups.isEmpty && names(win) == ["x", "a", "c", "b"] || names(win) == ["x", "a", "b", "c"])
+        win.select(tab("a")); app.perform("new_tab_group")
+        check("nuevo grupo pide su nombre", win.bar.renamingGroup == "Grupo" && field() != nil); write(" api\tuno "); key("\r", 36); pump(0.2)
+        check("y lo toma limpio", win.groups.map(\.key) == ["api uno"] && tab("a").group == "api uno" && view.window?.firstResponder === view)
+        win.renameGroup("api uno", to: "api"); win.setGroup(tab("b"), "api")
+        check("orden: sueltas y luego grupos", names(win) == ["x", "c", "a", "b"])
+        app.perform("new_tab"); wait("nueva en el grupo") { shows("%") }; check("la nueva nace en el grupo de la actual", ctl.group == "api"); win.remove(ctl)
+        win.setPinned(tab("b"), true); check("fijada dentro del grupo va primero", names(win) == ["x", "c", "b", "a"])
+        check("y se guarda con él", Tabs.load().first?.group == "api")
+        // Plegar
+        win.select(tab("x")); clickHeader("api"); check("clic pliega", win.groups[0].folded && win.groups[0].count == 2 && win.bar.frame(of: tab("a")).isEmpty)
+        check("y se recuerda", Tabs.load().first?.folded == true)
+        tab("a").mark = .failed; tab("b").mark = .done; win.bar.reload(); check("enseña la peor marca", win.groups[0].mark == .failed)
+        tab("a").mark = nil; tab("b").mark = nil
+        app.perform("goto_tab:4"); check("los atajos llegan a las escondidas, y la elegida se ve", ctl === tab("a") && !win.bar.frame(of: ctl).isEmpty && win.groups[0].folded)
+        barShot("grupos-plegado")
+        app.perform("toggle_tab_group"); check("la acción despliega", !win.groups[0].folded)
+        win.toggleFold("api"); clickHeader("api", times: 2); check("doble clic renombra sin cambiar el plegado", win.bar.renamingGroup == "api" && win.groups[0].folded)
+        write("  "); key("\r", 36); check("vacío deja el que tenía", win.groups[0].key == "api" && win.bar.renamingGroup == nil); win.toggleFold("api")
+        // Ratón
+        let mid = { (n: String) in self.middle(self.tab(n)) }
+        _ = drag(from: mid("c"), to: NSPoint(x: 20, y: mid("a").y + 5)); check("arrastrar a un grupo la mete", tab("c").group == "api" && names(win) == ["x", "b", "a", "c"])
+        _ = drag(from: mid("c"), to: NSPoint(x: 20, y: mid("x").y + 5)); check("y fuera la saca", tab("c").group == nil && names(win) == ["x", "c", "b", "a"])
+        _ = drag(from: mid("a"), to: NSPoint(x: 20, y: 1)); check("también por encima de todo", tab("a").group == nil && names(win).first == "a")
+        win.setGroup(tab("a"), "api"); win.setGroup(tab("c"), "web"); check("dos grupos", win.groups.map(\.key) == ["api", "web"])
+        let web = win.bar.frame(ofGroup: "web"), api = win.bar.frame(ofGroup: "api")
+        _ = drag(from: NSPoint(x: web.midX, y: web.midY), to: NSPoint(x: 20, y: api.midY)); check("arrastrar la cabecera mueve el grupo", win.groups.map(\.key) == ["web", "api"] && !win.groups[0].folded)
+        win.select(tab("x")); win.setColor(tab("a"), TabColor("green")); barShot("grupos-a-mano")
+        for p in ["top", "right", "left"] { app.perform("tab_position:" + p); barShot("grupos-\(p)"); check("\(p): cabeceras a la vista", !win.bar.frame(ofGroup: "web").isEmpty && !win.bar.frame(of: tab("a")).isEmpty) }
+        win.setColor(tab("a"), nil)
+        // Nombres repetidos o raros
+        win.renameGroup("web", to: "api"); check("con el nombre de otro se unen", win.groups.map(\.key) == ["api"] && win.groups[0].count == 3)
+        let odd = "../\u{202e}<b>\"" + String(repeating: "ñ", count: 300); win.renameGroup("api", to: odd); let k = win.groups[0].key
+        check("un nombre raro no rompe nada", win.groups.count == 1 && k.count < 200 && Tabs.load().first?.group == k && win.bar.frame(ofGroup: k).height == 28); win.renameGroup(k, to: "api")
+        // Cerrar la elegida de un grupo plegado, y luego la última
+        win.toggleFold("api"); win.setGroup(tab("c"), nil); win.select(tab("a")); win.remove(ctl); check("cerrar la elegida de un grupo plegado", ctl.key == nil || !win.bar.frame(of: ctl).isEmpty)
+        win.setPinned(tab("b"), false); win.setGroup(tab("c"), "solo"); win.toggleFold("solo"); win.remove(tab("c")); win.select(tab("b"))
+        check("el grupo se va con su última pestaña", win.groups.map(\.key) == ["api"])
+        win.select(tab("b"))
+        open("a", "~/tienda"); open("c", "~/tienda"); win.setGroup(tab("a"), "api"); win.setGroup(tab("c"), nil)
+
+        // Por repositorio
+        app.perform("tab_groups:repository"); wait("agrupa por repositorio") { win.groups.map(\.name).sorted() == ["tienda", "tienda-online"] && tab("x").key == nil }
+        check("queda en la configuración", (try? String(contentsOfFile: settings, encoding: .utf8))?.contains("\ntab-groups = repository\n") == true)
+        check("los puestos a mano se conservan", tab("a").group == "api")
+        let shop = tab("a").key!, before = names(win)
+        app.perform("new_tab_group"); app.perform("ungroup_tab"); win.bar.beginRename(group: shop); check("no se renombran ni se deshacen", win.bar.renamingGroup == nil && names(win) == before)
+        _ = drag(from: mid("a"), to: NSPoint(x: 20, y: mid("x").y)); check("ni se sacan arrastrando", tab("a").key == shop)
+        barShot("grupos-repositorio")
+        // `cd` durante un nombre y durante un arrastre
+        win.select(tab("c")); run("sleep 0.5; cd ~/proyectos/tienda-online"); win.bar.beginRename(tab("x")); write("equis")
+        wait("cd mientras se escribe") { tab("c").place?.root.hasSuffix("tienda-online") == true }
+        check("no mueve nada ni quita el campo", tab("c").key == shop && field()?.string == "equis"); key("\r", 36)
+        check("al acabar, sí", tab("c").key != shop && tab("equis").key == nil); win.rename(tab("equis"), "x")
+        win.select(tab("c")); run("sleep 0.5; cd ~"); let f = mid("a"), held = drag(from: f, to: NSPoint(x: f.x, y: f.y + 6), drop: false)
+        wait("cd mientras se arrastra") { tab("c").place == nil }; check("espera", tab("c").key != nil)
+        _ = barMouse(.leftMouseUp, f, to: held); check("al soltar queda suelta", tab("c").key == nil)
+        app.perform("tab_groups:manual"); check("al volver, los de antes", win.groups.map(\.key) == ["api"] && tab("a").group == "api")
+        check("menú: marca el modo activo", app.validateMenuItem({ let i = NSMenuItem(); i.representedObject = "tab_groups:manual"; _ = app.validateMenuItem(i); return i }()))
+        // Fijadas con grupo plegado, entre ventanas; y un archivo dañado
+        win.setPinned(tab("a"), true); win.select(tab("x")); if !win.groups[0].folded { win.toggleFold("api") }; win.window?.close(); pump(0.2)
+        app.perform("new_window"); pump(0.8); check("vuelve en su grupo y plegado", win.groups.map(\.key) == ["api"] && win.groups[0].folded && win.tabs.contains { $0.name == "a" && $0.pinned })
+        let path = home + "/.local/state/antterm/tabs"; let good = try? String(contentsOfFile: path, encoding: .utf8)
+        try? "\u{0}\tbasura\n\n1\t2\t3\t4\t5\n".appending(good ?? "").write(toFile: path, atomically: true, encoding: .utf8)
+        check("un archivo dañado no impide leer el resto", good != nil && Tabs.load().contains { $0.name == "a" && $0.group == "api" }); try? good?.write(toFile: path, atomically: true, encoding: .utf8)
+        // Cerrar el grupo
+        win.closeGroup("api"); wait("cerrar el grupo con una fijada pregunta") { win.window?.attachedSheet != nil }
+        win.window!.endSheet(win.window!.attachedSheet!, returnCode: .alertFirstButtonReturn); wait("y lo cierra entero") { win.groups.isEmpty && Tabs.load().isEmpty }
+        for t in win.tabs.dropFirst() { win.remove(t) }
+        win.rename(ctl, ""); app.perform("tab_position:top"); pump(0.1); check("como antes de los grupos", win.bar.isHidden && win.tabs.count == 1)
+        run("cd /usr/lib"); pump(0.3)
+    }
+
+    private func groupEdgeSteps() {
+        func add(_ n: String, _ g: String?) { app.perform("new_tab"); wait("abre \(n)") { shows("%") }; win.rename(ctl, n); win.setGroup(ctl, g) }
+        app.perform("tab_position:left"); win.rename(ctl, "x"); add("a1", "A"); add("b1", "B"); add("c1", "C")
+        // Un clic no mueve nada bajo el puntero hasta soltar
+        win.select(tab("a1")); win.toggleFold("A"); let f = win.bar.frame(of: tab("b1")), c = win.bar.frame(ofGroup: "C"), p = NSPoint(x: f.midX, y: f.minY + 5)
+        let v = barMouse(.leftMouseDown, p); check("al pulsar elige, y la barra no se mueve", ctl === tab("b1") && win.bar.frame(ofGroup: "C") == c)
+        _ = barMouse(.leftMouseDragged, NSPoint(x: p.x + 5, y: p.y), to: v); _ = barMouse(.leftMouseUp, p, to: v)
+        check("un temblor no la cambia de grupo", tab("b1").group == "B"); check("al soltar se esconde la otra", win.isTucked(tab("a1")) && win.bar.frame(ofGroup: "C").minY < c.minY)
+        // Doble clic con la barra arriba, donde plegar mueve la cabecera
+        win.toggleFold("A"); add("a2", "A"); add("a3", "A"); win.select(tab("x")); app.perform("tab_position:top")
+        let whole = win.window!.frame; var tight = whole; tight.size.width = 620; win.window!.setFrame(tight, display: true); pump(0.1)
+        let h = win.bar.frame(ofGroup: "A"), q = NSPoint(x: h.midX, y: h.midY)
+        for n in 1...2 { let v = barMouse(.leftMouseDown, q, clicks: n); _ = barMouse(.leftMouseUp, q, clicks: n, to: v); pump(0.05) }
+        check("doble clic renombra esa cabecera aunque se mueva", win.bar.renamingGroup == "A" && win.bar.renaming == nil && !win.isFolded("A")); win.bar.endRename(save: false)
+        win.window!.setFrame(whole, display: true); app.perform("tab_position:left")
+        for n in ["a2", "a3"] { win.remove(tab(n)) }
+        // Un grupo que se vacía arrastrando no deja su plegado
+        win.select(tab("c1")); win.toggleFold("C"); win.drop(tab("c1"), at: 0, in: nil); win.setGroup(tab("c1"), "C"); check("un grupo nuevo no nace plegado", !win.isFolded("C"))
+        // Sacarla mientras se escribe el nombre de su grupo
+        win.select(tab("x")); win.newGroup(tab("x")); app.perform("ungroup_tab"); check("sin grupo no queda el campo", win.bar.renamingGroup == nil && field() == nil)
+        win.select(tab("x")); win.setGroup(tab("x"), nil)
+        // El orden de los grupos no cambia al entrar otra
+        app.perform("new_tab"); wait("abre b2") { shows("%") }; win.rename(ctl, "b2"); win.setGroup(ctl, "B"); let b2 = ctl; win.select(tab("x")); let i = win.tabs.firstIndex { $0 === b2 }!
+        check("b2 al final de su grupo", names(win) == ["x", "a1", "b1", "b2", "c1"] && i == 3)
+        let t = try! TerminalTab(config: app.config, directory: nil); t.name = "b3"; t.group = "B"; win.insert(t)
+        check("reabrir una no adelanta su grupo", win.groups.map(\.key) == ["A", "B", "C"] && names(win) == ["x", "a1", "b1", "b2", "b3", "c1"])
+        for n in ["a1", "b1", "b2", "b3", "c1"] { win.remove(tab(n)) }
+        open("p", "~/tienda"); open("q", "~/proyectos/tienda-online"); app.perform("tab_groups:repository")
+        wait("dos repositorios") { win.groups.map(\.name) == ["tienda", "tienda-online"] }
+        win.select(tab("x")); wait("x suelta") { tab("x").place == nil && tab("x").key == nil }; run("cd ~/proyectos/tienda-online"); wait("x entra") { tab("x").key == tab("q").key }
+        check("cd no adelanta el grupo", names(win) == ["p", "q", "x"] && win.groups.map(\.name) == ["tienda", "tienda-online"])
+        app.perform("tab_groups:manual"); for n in ["p", "q"] { win.remove(tab(n)) }
+        win.rename(ctl, ""); app.perform("tab_position:top"); run("cd /usr/lib"); pump(0.3); check("todo como estaba", win.tabs.count == 1 && win.bar.isHidden)
+    }
+
+    private func iconSteps() {
+        let font = { (f: String) in FontSet.get(family: f, size: 14, scale: 2, adjust: 0, device: Renderer.device!) }
+        // Sin depender de lo que haya instalado: Menlo está siempre y no trae iconos.
+        let menlo = font("Menlo"), c = "\u{E0A0}"
+        check("la rama la dibuja la app", !menlo.isMissing(0xE0A0) && BoxDrawing.handles(0xE0A0)); _ = menlo.glyph(0xE0A0, style: 0, wide: false) { c }
+        check("un peso en el nombre se encuentra", FontSet.resolve("Helvetica Neue Light", 12).map { CTFontCopyPostScriptName($0) as String } == "HelveticaNeue-Light")
+        check("un nombre completo instalado manda", FontSet.resolve("Arial Black", 12).map { CTFontCopyFamilyName($0) as String } == "Arial Black")
+        check("una fuente que no está no se finge", FontSet.resolve("No Existe Light", 12) == nil && FontSet.resolve("", 12) == nil)
+        let old = app.config; app.reload(Config.parse("font-family = No Existe")); check("y se avisa", app.problems.count == 1 && app.problems[0].contains("No Existe")); app.reload(old)
+        if NSFontManager.shared.availableFontFamilies.contains(where: { $0.contains("Nerd Font") }) {
+            check("los iconos salen de una Nerd Font instalada", [0xF126, 0xE709, 0xF013, 0xF0E7].allSatisfy { !menlo.isMissing($0) })
+            run("clear; printf '\\ue0a0 main \\uf126 \\uf013 \\ue0b0 ana\\n'"); pump(0.4)
+        } else { print("(sin Nerd Font instalada: no se prueban los iconos)") }
     }
 
     /// Milisegundos de CPU de este hilo por fotograma de 100 columnas: el mejor de varios grupos, para que no cuenten otros procesos.

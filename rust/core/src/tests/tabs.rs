@@ -27,19 +27,9 @@ fn read(p: &Path) -> String {
     std::fs::read_to_string(p).unwrap()
 }
 fn tab(name: Option<&str>, color: Option<TabColor>, dir: Option<&str>) -> SavedTab {
-    SavedTab { name: name.map(Into::into), color, directory: dir.map(Into::into), history: None }
+    SavedTab { name: name.map(Into::into), color, directory: dir.map(Into::into), ..Default::default() }
 }
 
-#[test]
-fn pinned_tabs_stay_first() {
-    assert_eq!(place(&[true, true, false, false], 3, 0), 2); // una normal no entra
-    assert_eq!(place(&[true, true, false, false], 0, 3), 1); // una fijada no sale
-    assert_eq!(place(&[true, false, true], 2, 2), 1); // fijar la última
-    assert_eq!(place(&[false, true, false], 0, 0), 1); // soltar la primera
-    assert_eq!(place(&[true, true, false], 2, 1), 2); // nueva desde una fijada
-    assert_eq!(place(&[false, false, false], 0, 9), 2);
-    assert_eq!(place(&[false], 0, 0), 0);
-}
 #[test]
 fn names_are_cleaned() {
     assert_eq!(clean_name("  a\tb\n "), Some("a b".into()));

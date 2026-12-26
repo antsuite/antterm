@@ -126,7 +126,7 @@ pub async fn history(t: &Test) {
     t.until("otra ventana", || t.app.windows.borrow().len() == 2).await;
     w.tabs.borrow()[0].active().session().write(b"\r".to_vec());
     for n in ["w2", "w3"] {
-        w.add_tab(Launch::default()).unwrap();
+        w.add_tab(Launch::default(), None).unwrap();
         let x = w.current().unwrap();
         w.rename(&x, n);
         x.active().session().write(b"\r".to_vec())
@@ -201,7 +201,7 @@ pub async fn history(t: &Test) {
     // Fijadas, con otra copia de la app que tiene una abierta
     let other = Store::open(&history_dir()).unwrap();
     let pin = |name: &str, closed: Option<i64>| Entry {
-        id: other.new_id(), title: "sh".into(), name: Some(name.into()), color: None, pinned: true, layout: Panes::One(0), panes: vec![SavedPane { directory: Some("/usr/share".into()), command: None }],
+        id: other.new_id(), title: "sh".into(), name: Some(name.into()), color: None, pinned: true, tab_group: None, layout: Panes::One(0), panes: vec![SavedPane { directory: Some("/usr/share".into()), command: None }],
         updated: unix_now(), closed, group: "7".into(), order: 0, by_app: true,
     };
     let (alive, saved) = (pin("viva", None), pin("guardada", Some(unix_now())));
@@ -209,7 +209,7 @@ pub async fn history(t: &Test) {
         other.save(e, &[Some("texto\r\n".into())]).unwrap()
     }
     let kept = t.app.windows.take();
-    t.app.parked.replace([&alive, &saved].map(|e| SavedTab { name: e.name.clone(), color: None, directory: Some("/usr/share".into()), history: Some(e.id.clone()) }).to_vec());
+    t.app.parked.replace([&alive, &saved].map(|e| SavedTab { name: e.name.clone(), color: None, directory: Some("/usr/share".into()), history: Some(e.id.clone()), group: None, folded: false }).to_vec());
     t.app.tabs_changed();
     let w = Window::new(&t.app, Launch::default()).unwrap();
     t.check("al arrancar no se olvida ninguna fijada", load(&state_path()).len() == 2);
@@ -251,7 +251,7 @@ pub async fn history(t: &Test) {
     // Aviso de la última vez
     let previous = Store::open(&history_dir()).unwrap();
     let make = |name: Option<&str>, dir: &str, command: Option<&str>, ago: i64, by_app: bool| Entry {
-        id: previous.new_id(), title: "sh".into(), name: name.map(Into::into), color: None, pinned: false, layout: Panes::One(0),
+        id: previous.new_id(), title: "sh".into(), name: name.map(Into::into), color: None, pinned: false, tab_group: None, layout: Panes::One(0),
         panes: vec![SavedPane { directory: Some(dir.into()), command: command.map(Into::into) }], updated: unix_now() - ago, closed: Some(unix_now() - ago),
         group: if by_app { "9".into() } else { previous.new_id() }, order: 0, by_app,
     };
@@ -318,6 +318,7 @@ async fn window(t: &Test, make: &dyn Fn(Option<&str>, &str, Option<&str>, i64, b
         t.until(&format!("busca «{q}»"), || !h.busy.get() && rows(&h) == expect).await;
         if q == "al día" {
             t.check("con la línea encontrada", h.rows.borrow()[0].found.as_deref() == Some("Todo AL DÍA en origin"));
+            glib::timeout_future(Duration::from_millis(150)).await; // que se pinte
             picture("h4-buscar")
         }
     }

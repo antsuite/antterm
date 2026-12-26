@@ -25,24 +25,26 @@ public struct SavedPane: Equatable, Sendable {
 /// Una pestaña del histórico. Los tiempos son segundos Unix.
 public struct HistoryEntry: Equatable, Identifiable, Sendable {
     public var id: String, title: String, name: String?, color: TabColor?, pinned: Bool
+    /// El grupo que le puso el usuario; no confundir con `group`.
+    public var tabGroup: String?
     public var layout: SavedPanes, panes: [SavedPane]
     /// `closed` nil: sigue abierta. `group`: común a lo que se cerró a la vez. `order`: lugar en su ventana.
     public var updated: Int, closed: Int?, group: String, order: Int
     /// Se cerró al salir de la app, o la app no llegó a cerrarla.
     public var byApp: Bool
 
-    public init(id: String, title: String, name: String?, color: TabColor?, pinned: Bool, layout: SavedPanes, panes: [SavedPane],
+    public init(id: String, title: String, name: String?, color: TabColor?, pinned: Bool, tabGroup: String? = nil, layout: SavedPanes, panes: [SavedPane],
                 updated: Int, closed: Int?, group: String, order: Int, byApp: Bool) {
-        self.id = id; self.title = title; self.name = name; self.color = color; self.pinned = pinned; self.layout = layout; self.panes = panes
+        self.id = id; self.title = title; self.name = name; self.color = color; self.pinned = pinned; self.tabGroup = tabGroup; self.layout = layout; self.panes = panes
         self.updated = updated; self.closed = closed; self.group = group; self.order = order; self.byApp = byApp
     }
     fileprivate init(_ r: inout Reader) {
-        id = r.str(); title = r.str(); name = r.text(); color = r.text().flatMap { TabColor($0) }; pinned = r.bool()
+        id = r.str(); title = r.str(); name = r.text(); color = r.text().flatMap { TabColor($0) }; pinned = r.bool(); tabGroup = r.text()
         layout = SavedPanes(&r); panes = r.list { SavedPane(directory: $0.text(), command: $0.text()) }
         updated = r.int(); closed = r.opt { $0.int() }; group = r.str(); order = r.int(); byApp = r.bool()
     }
     fileprivate func write(_ w: inout Writer) {
-        w.str(id); w.str(title); w.opt(name); w.opt(color?.id); w.bool(pinned)
+        w.str(id); w.str(title); w.opt(name); w.opt(color?.id); w.bool(pinned); w.opt(tabGroup)
         layout.write(&w); w.list(panes) { $0.opt($1.directory); $0.opt($1.command) }
         w.int(updated); w.bool(closed != nil); if let closed { w.int(closed) }
         w.str(group); w.int(order); w.bool(byApp)

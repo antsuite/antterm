@@ -1,5 +1,6 @@
 //! Diálogos, menús, estilos y aspecto claro/oscuro.
 use antterm_core::input::{ALT, CMD, CTRL, SHIFT};
+use antterm_core::tabs::look;
 use antterm_core::{luminance, Config, KeyTrigger, TabColor};
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::cell::{Cell, RefCell};
@@ -71,10 +72,17 @@ pub fn style(c: &Config) {
     let (side, line, field) = (hex(mix(bg, ink, 0.05)), hex(divider(bg)), hex(mix(bg, ink, 0.1)));
     let theme = c.theme(is_dark());
     let [ok, bad, ask] = [TabColor::Green, TabColor::Red, TabColor::Blue].map(|k| hex(k.rgb(&theme)));
-    // Franja lateral en vertical e inferior arriba.
+    // El color tiñe la pestaña; en el histórico, una franja.
     let tabs: String = TabColor::ALL
         .iter()
-        .map(|k| format!(".ant-tabs .tab-{0} {{ box-shadow: inset 0 -3px {1}; }} .ant-tabs.vertical .tab-{0}, .ant-history .tab-{0} {{ box-shadow: inset 3px 0 {1}; }}\n", k.id(), hex(k.rgb(&theme))))
+        .map(|k| format!(".ant-history .tab-{0} {{ box-shadow: inset 3px 0 {1}; }}\n", k.id(), hex(k.rgb(&theme))))
+        .chain(std::iter::once(None).chain(TabColor::ALL.iter().map(Some)).flat_map(|k| {
+            [false, true].map(|on| {
+                let l = look(bg, k.map(|k| k.rgb(&theme)), on);
+                let who = format!(".ant-tabs .tab{}{}", k.map_or(String::new(), |k| format!(".tab-{}", k.id())), if on { ".selected" } else { "" });
+                format!("{who} {{ background: {}; color: {}; }} {who} .detail, {who} button {{ color: {}; }}\n", hex(l.fill), hex(l.text), hex(l.detail))
+            })
+        }))
         .collect();
     let css = format!(
         "window.antterm {{ background: transparent; color: {fg}; }}
@@ -83,13 +91,16 @@ window.antterm notebook, window.antterm notebook > stack {{ background: transpar
 .ant-tabs {{ background: {side}; color: {fg}; font-size: 12px; border-bottom: 1px solid {line}; }}
 .ant-tabs.vertical {{ border-bottom: none; padding: 4px 0; }}
 .ant-tabs .tab {{ min-height: 30px; padding: 0 6px 0 11px; }}
-.ant-tabs .tab > label {{ opacity: 0.7; }}
-.ant-tabs .tab > label.mark {{ opacity: 1; font-weight: 700; }}
+.ant-tabs.vertical .tab {{ min-height: 41px; margin: 1px 5px 2px; padding: 0 2px 0 8px; border-radius: 6px; }}
+.ant-tabs .detail {{ font-size: 11px; }}
+.ant-tabs .group {{ min-height: 28px; padding: 0 6px 0 5px; }}
+.ant-tabs .group label {{ font-size: 11px; font-weight: 600; }}
+.ant-tabs .group .count {{ font-weight: 400; }}
+.ant-tabs label.mark {{ font-size: 12px; font-weight: 700; }}
 .ant-tabs .mark.done {{ color: {ok}; }}
 .ant-tabs .mark.failed {{ color: {bad}; }}
 .ant-tabs .mark.asked {{ color: {ask}; }}
-.ant-tabs .tab.selected {{ background: {field}; }}
-.ant-tabs .tab.selected > label {{ opacity: 1; font-weight: 600; }}
+.ant-tabs .tab.selected label.title {{ font-weight: 600; }}
 .ant-tabs .heading {{ font-size: 10px; font-weight: 600; opacity: 0.65; padding: 5px 11px 3px; }}
 .ant-tabs button {{ min-width: 18px; min-height: 18px; padding: 2px 4px; }}
 .ant-tabs > button {{ min-height: 24px; padding: 2px 8px; }}
@@ -340,6 +351,8 @@ pub fn icon(name: &'static str) -> gtk::DrawingArea {
                 [(5.5, 2.0, 5.0, 1.8), (6.3, 3.0, 3.4, 5.0), (4.0, 8.0, 8.0, 1.8), (7.4, 9.5, 1.2, 4.5)].iter().for_each(|r| c.rectangle(r.0, r.1, r.2, r.3));
                 let _ = c.fill();
             }
+            "right" => path(&[(6.5, 4.5), (10.0, 8.0), (6.5, 11.5)]),
+            "down" => path(&[(4.5, 6.5), (8.0, 10.0), (11.5, 6.5)]),
             "panel" => {
                 c.rectangle(2.0, 3.0, 12.0, 10.0);
                 let _ = c.stroke();
@@ -458,10 +471,16 @@ pub fn main_menu(c: &Config) -> gio::Menu {
     colors.push(("Ninguno", "tab_color:none".into()));
     let colors: Vec<(&str, &str)> = colors.iter().map(|(t, a)| (*t, a.as_str())).collect();
     tab.append_submenu(Some("Color"), &menu(c, &[&colors]));
+    tab.append_section(None, &menu(c, &[&[("Nuevo grupo con la pestaña…", "new_tab_group"), ("Sacar del grupo", "ungroup_tab")]]));
     let place = gio::Menu::new();
     for (title, id) in [("Arriba", "top"), ("A la izquierda", "left"), ("A la derecha", "right")] {
         place.append(Some(title), Some(&format!("app.tab-position::{id}")))
     }
+    let how = gio::Menu::new();
+    for (title, id) in [("Agrupar a mano", "manual"), ("Agrupar por repositorio", "repository")] {
+        how.append(Some(title), Some(&format!("app.tab-groups::{id}")))
+    }
+    place.append_section(None, &how);
     let tabs = gio::Menu::new();
     tabs.append_submenu(Some("Pestaña"), &tab);
     tabs.append_submenu(Some("Barra de pestañas"), &place);

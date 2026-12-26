@@ -34,6 +34,7 @@ fn write_entry(w: &mut Writer, e: &Entry) {
     w.opt(e.name.as_ref(), |w, s| w.str(s));
     w.opt(e.color, |w, c| w.str(c.id()));
     w.bool(e.pinned);
+    w.opt(e.tab_group.as_ref(), |w, s| w.str(s));
     write_panes(w, &e.layout);
     w.list(e.panes.iter(), |w, p| {
         w.opt(p.directory.as_ref(), |w, s| w.str(s));
@@ -47,7 +48,7 @@ fn write_entry(w: &mut Writer, e: &Entry) {
 }
 fn read_entry(r: &mut Reader) -> Entry {
     Entry {
-        id: r.str(), title: r.str(), name: r.opt(Reader::str), color: r.opt(Reader::str).and_then(|c| TabColor::parse(&c)), pinned: r.bool(),
+        id: r.str(), title: r.str(), name: r.opt(Reader::str), color: r.opt(Reader::str).and_then(|c| TabColor::parse(&c)), pinned: r.bool(), tab_group: r.opt(Reader::str),
         layout: read_panes(r), panes: r.list(|r| SavedPane { directory: r.opt(Reader::str), command: r.opt(Reader::str) }),
         updated: r.int(), closed: r.opt(Reader::int), group: r.str(), order: r.size(), by_app: r.bool(),
     }

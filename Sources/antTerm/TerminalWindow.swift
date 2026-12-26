@@ -52,6 +52,13 @@ extension NSColor {
     convenience init(rgb c: UInt32) { self.init(srgbRed: CGFloat(c >> 16 & 0xFF) / 255, green: CGFloat(c >> 8 & 0xFF) / 255, blue: CGFloat(c & 0xFF) / 255, alpha: 1) }
 }
 
+/// Un grupo de pestañas tal como lo enseña su cabecera.
+struct TabGroup {
+    let key: String, name: String, detail: String, count: Int, folded: Bool
+    /// Lo que esconde plegado.
+    let mark: Notice.Mark?
+}
+
 /// Una ventana con sus pestañas.
 final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private(set) var tabs: [TerminalTab] = []
@@ -59,9 +66,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     let bar = TabBar()
     let content: TabLayout
     private var closing = false
+    private(set) var byRepository: Bool
 
     init(tabs first: [TerminalTab], config: Config) {
         current = first.last!
+        byRepository = config.tabGroups == "repository"
         content = TabLayout(bar: bar, position: TabPosition(rawValue: config.tabPosition) ?? .top, width: config.tabBarWidth)
         let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init(window: w)
@@ -72,7 +81,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         w.titlebarAppearsTransparent = true
         w.contentMinSize = NSSize(width: 160, height: 60)
         bar.owner = self
-        for t in first { adopt(t); tabs.append(t) }
+        for t in first { adopt(t); tabs.append(t); foldIfNeeded(t) }
+        regroup()
         content.needsBar = bar.isNeeded
         let size = current.active!.contentSize(cols: config.windowCols, rows: config.windowRows), extra = content.barSize
         w.setContentSize(NSSize(width: size.width + extra.width, height: size.height + extra.height))
@@ -93,55 +103,163 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         t.isShown = true
         content.layoutSubtreeIfNeeded()
         t.updatePanel()
-        if bar.renaming == nil { t.focus(t.active) } // si no, lo escrito acabaría en el shell
+        if !bar.isRenaming { t.focus(t.active) } // si no, lo escrito acabaría en el shell
         if old !== t { old.isShown = false }
         t.restyle()
         window?.title = t.title
         refreshBar()
-        if bar.renaming == nil { bar.reveal(t) }
+        if !bar.isRenaming { bar.reveal(t) }
         AppDelegate.shared.notifier.seen(t)
     }
     private func refreshBar() {
         bar.reload()
         content.needsBar = bar.isNeeded
     }
-    /// Detrás de la actual, y siempre después de las fijadas.
+    /// Detrás de la actual; en qué grupo lo dice la propia pestaña.
     func insert(_ t: TerminalTab) {
         bar.endRename(save: true)
         adopt(t)
-        let at = Tabs.place(tabs.map(\.pinned) + [t.pinned], from: tabs.count, to: (tabs.firstIndex { $0 === current } ?? tabs.count) + 1)
-        tabs.insert(t, at: at)
+        t.key = wantedKey(t); foldIfNeeded(t)
+        // En otro grupo, al final: así no lo adelanta a los demás.
+        let at = t.key == current.key ? (tabs.firstIndex { $0 === current } ?? tabs.count - 1) + 1 : tabs.count
+        tabs.append(t)
+        reorder(Groups.drop(slots, from: tabs.count - 1, to: at, group: t.key))
         show(t)
     }
     func select(_ t: TerminalTab) { if t !== current, tabs.contains(where: { $0 === t }) { bar.endRename(save: true); show(t) } }
-    func move(_ t: TerminalTab, to: Int) {
-        guard let from = tabs.firstIndex(where: { $0 === t }) else { return }
-        let at = Tabs.place(tabs.map(\.pinned), from: from, to: to)
-        guard at != from else { return }
-        tabs.remove(at: from); tabs.insert(t, at: at)
-        changed()
-    }
     func setPinned(_ t: TerminalTab, _ on: Bool) {
-        guard t.pinned != on, let from = tabs.firstIndex(where: { $0 === t }) else { return }
+        guard t.pinned != on else { return }
         t.pinned = on
-        move(t, to: from)
-        changed()
+        regroup(); changed()
     }
     func setColor(_ t: TerminalTab, _ c: TabColor?) { t.color = c; changed() }
     func rename(_ t: TerminalTab, _ s: String) { t.name = Tabs.cleanName(s); changed() }
     private func changed() { refreshBar(); AppDelegate.shared.tabsChanged(); tabs.forEach(AppDelegate.shared.recorder.changed) }
 
+    // MARK: Grupos
+
+    /// Plegados, por modo: los del otro esperan a que se vuelva a él.
+    private var folded: [Bool: Set<String>] = [:]
+    private var slots: [Groups.Slot] { tabs.map { Groups.Slot(pinned: $0.pinned, group: $0.key) } }
+    private func wantedKey(_ t: TerminalTab) -> String? { byRepository ? t.place?.root : t.group }
+    private func reorder(_ order: [Int]) { let old = tabs; tabs = order.map { old[$0] } }
+    /// Coloca cada pestaña en su grupo.
+    private func regroup() {
+        for t in tabs { t.key = wantedKey(t) }
+        reorder(Groups.arrange(slots))
+        forgetFolded()
+    }
+    private func forgetFolded() { folded[byRepository]?.formIntersection(tabs.compactMap(\.key)) }
+    private var labels: (keys: [String], names: [String]) = ([], [])
+    /// En su orden.
+    var groups: [TabGroup] {
+        var keys: [String] = []
+        for k in tabs.compactMap(\.key) where keys.last != k { keys.append(k) }
+        if keys != labels.keys { labels = (keys, byRepository ? Groups.labels(keys) : keys) }
+        return zip(keys, labels.names).map { k, n in
+            let own = tabs.filter { $0.key == k }
+            return TabGroup(key: k, name: n, detail: byRepository ? (k as NSString).abbreviatingWithTildeInPath : n, count: own.count, folded: isShut(k),
+                            mark: isShut(k) ? Groups.worst(own.filter(isTucked).compactMap(\.mark)) : nil)
+        }
+    }
+    private func isShut(_ key: String) -> Bool { folded[byRepository]?.contains(key) == true }
+    /// Un grupo a mano, aunque ahora se vean los de repositorio.
+    func isFolded(_ group: String) -> Bool { folded[false]?.contains(group) == true }
+    /// Escondida en un grupo plegado. La elegida siempre se ve.
+    func isTucked(_ t: TerminalTab) -> Bool { t !== current && t !== bar.held && t.key.map(isShut) == true }
+    private func foldIfNeeded(_ t: TerminalTab) { if t.startsFolded, let g = t.group { folded[false, default: []].insert(g) }; t.startsFolded = false }
+
+    func toggleFold(_ key: String) {
+        guard tabs.contains(where: { $0.key == key }) else { return }
+        if folded[byRepository, default: []].remove(key) == nil { folded[byRepository]!.insert(key) }
+        refreshBar(); AppDelegate.shared.tabsChanged()
+    }
+    func setGroup(_ t: TerminalTab, _ name: String?) {
+        if name == nil { bar.endRename(save: true) }
+        guard !byRepository, t.group != name, let from = tabs.firstIndex(where: { $0 === t }) else { return }
+        let order = Groups.drop(slots, from: from, to: tabs.count, group: name)
+        t.group = name; t.key = name
+        reorder(order); regroup(); changed()
+    }
+    /// Uno nuevo con esa pestaña, con el nombre listo para escribir.
+    func newGroup(_ t: TerminalTab) {
+        guard !byRepository, tabs.contains(where: { $0 === t }) else { return }
+        let taken = Set(tabs.compactMap(\.group))
+        let name = (1...).lazy.map { $0 == 1 ? "Grupo" : "Grupo \($0)" }.first { !taken.contains($0) }!
+        setGroup(t, name)
+        bar.beginRename(group: name)
+    }
+    /// Con el nombre de otro, se unen.
+    func renameGroup(_ old: String, to s: String) {
+        guard !byRepository, let new = Tabs.cleanName(s), new != old else { bar.reload(); return }
+        let joins = tabs.contains { $0.group == new }
+        if folded[false]?.remove(old) != nil, !joins { folded[false]!.insert(new) }
+        for t in tabs where t.group == old { t.group = new }
+        regroup(); changed()
+    }
+    func ungroup(_ key: String) {
+        guard !byRepository else { return }
+        bar.endRename(save: false)
+        for t in tabs where t.group == key { t.group = nil }
+        regroup(); changed()
+    }
+    func moveGroup(_ key: String, to: Int) {
+        let order = Groups.move(slots, group: key, to: to)
+        guard order != Array(tabs.indices) else { return }
+        reorder(order); changed()
+    }
+    /// Suelta una pestaña arrastrada. Por repositorio, cada una es del suyo: solo cambia el orden.
+    func drop(_ t: TerminalTab, at: Int, in group: String?) {
+        guard let from = tabs.firstIndex(where: { $0 === t }), !byRepository || group == t.key else { return }
+        let order = Groups.drop(slots, from: from, to: at, group: group)
+        guard order != Array(tabs.indices) || t.key != group else { return }
+        if !byRepository { t.group = group }
+        t.key = group
+        reorder(order); forgetFolded(); changed()
+    }
+    func closeGroup(_ key: String) {
+        let own = tabs.filter { $0.key == key }, busy = own.flatMap(\.busyPanes).first { $0.config.confirmClose }, pinned = own.contains(where: \.pinned)
+        guard let g = groups.first(where: { $0.key == key }) else { return }
+        guard pinned || busy != nil else { remove(own); return }
+        ask(own.count == 1 ? "¿Cerrar la pestaña de «\(g.name)»?" : "¿Cerrar las \(own.count) pestañas de «\(g.name)»?",
+            [pinned ? "Las fijadas dejarán de abrirse al iniciar antTerm." : nil, busy.map(Self.running)].compactMap { $0 }.joined(separator: "\n")) { [weak self] in
+            guard let self else { return }
+            self.remove(self.tabs.filter { t in own.contains { $0 === t } })
+        }
+    }
+    /// Cambió la carpeta o la rama de una pestaña.
+    func placeChanged(_ t: TerminalTab) { bar.reload(); regroupIfNeeded(); t.settled = true }
+    /// A mitad de un arrastre o de un nombre, espera a que acabe.
+    func regroupIfNeeded() {
+        guard byRepository, !bar.isDragging, !bar.isRenaming, tabs.contains(where: { $0.key != wantedKey($0) }) else { return }
+        // La que cambia de sitio va al final de su grupo, sin alterar el orden de los demás. La primera vez que se sabe
+        // dónde está, en cambio, conserva su posición: al abrir la ventana llegan en cualquier orden.
+        for t in tabs where t.key != wantedKey(t) && t.settled {
+            let key = wantedKey(t)
+            reorder(Groups.drop(slots, from: tabs.firstIndex { $0 === t }!, to: tabs.count, group: key))
+            t.key = key
+        }
+        regroup(); refreshBar()
+        bar.reveal(current)
+    }
+
     /// Cierra la pestaña sin preguntar. Si estaba fijada, se olvida, salvo que `keep` la deje para la próxima vez.
-    func remove(_ t: TerminalTab, keep: Bool = false) {
-        guard let i = tabs.firstIndex(where: { $0 === t }) else { return }
-        if bar.renaming === t { bar.endRename(save: false) }
-        AppDelegate.shared.recorder.close([t])
-        tabs.remove(at: i)
-        if keep, t.pinned { AppDelegate.shared.park(t.saved) }
-        t.shutdown()
+    func remove(_ t: TerminalTab, keep: Bool = false) { remove([t], keep: keep) }
+    private func remove(_ gone: [TerminalTab], keep: Bool = false) {
+        let gone = gone.filter { t in tabs.contains { $0 === t } }
+        guard !gone.isEmpty else { return }
+        let isGone = { (t: TerminalTab) in gone.contains { $0 === t } }
+        if let r = bar.renaming, isGone(r) { bar.endRename(save: false) }
+        if let g = bar.renamingGroup, !tabs.contains(where: { $0.key == g && !isGone($0) }) { bar.endRename(save: false) }
+        AppDelegate.shared.recorder.close(gone)
+        let at = tabs.firstIndex(where: isGone)!
+        if keep { gone.filter(\.pinned).forEach { AppDelegate.shared.park($0.saved) } }
+        tabs.removeAll(where: isGone)
+        gone.forEach { $0.shutdown() }
         if tabs.isEmpty { closing = true; window?.close(); return }
-        if t === current { show(tabs[min(i, tabs.count - 1)]) }
-        t.root.removeFromSuperview()
+        forgetFolded()
+        if isGone(current) { show(tabs[min(at, tabs.count - 1)]) }
+        gone.forEach { $0.root.removeFromSuperview() }
         changed()
     }
     /// Una fijada pregunta siempre; las demás, si algo sigue en marcha.
@@ -175,7 +293,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         w.isOpaque = o >= 1
         w.backgroundColor = o >= 1 ? t.background : t.background.withAlphaComponent(max(o, 0.01))
         content.dividerColor = t.container.dividerColor
-        bar.setStyle(background: t.shade(0.05), selected: t.shade(0.16), theme: v.theme)
+        bar.setStyle(base: v.backgroundColor, theme: v.theme)
     }
     func titleChanged(_ t: TerminalTab) {
         if t === current, window?.title != t.title { window?.title = t.title }
@@ -185,6 +303,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     func apply(_ c: Config, old: Config) {
         if c.tabBarWidth != old.tabBarWidth { content.width = c.tabBarWidth }
         content.position = TabPosition(rawValue: c.tabPosition) ?? .top
+        if (c.tabGroups == "repository") != byRepository {
+            bar.endRename(save: true)
+            byRepository.toggle()
+            regroup()
+        }
         refreshBar()
         content.layoutSubtreeIfNeeded()
         current.updatePanel()
@@ -207,6 +330,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         case "goto_tab": go((Int(arg) ?? 1) - 1)
         case "rename_tab": bar.beginRename(t)
         case "toggle_tab_pin": setPinned(t, !t.pinned)
+        case "new_tab_group": newGroup(t)
+        case "ungroup_tab": setGroup(t, nil)
+        case "toggle_tab_group": if let k = t.key { toggleFold(k) }
         case "tab_color": if let c = TabColor(arg) { setColor(t, c) } else if arg == "none" { setColor(t, nil) }
         case "toggle_fullscreen": window?.toggleFullScreen(nil)
         default: t.perform(name, arg)

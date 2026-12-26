@@ -5,6 +5,7 @@ pub mod cards;
 pub mod cell;
 pub mod config;
 pub mod git;
+pub mod groups;
 pub mod history;
 pub mod input;
 pub mod layout;

@@ -1,6 +1,7 @@
 //! Tipografía y dibujo de filas. Cada fila es un nodo de GSK que se reutiliza mientras no cambie.
 use crate::boxes;
 use antterm_core::cell::*;
+use antterm_core::config::split_weight;
 use antterm_core::{ColorScheme, CursorShape};
 use gtk::{gdk, graphene, gsk, pango, prelude::*};
 use std::cell::RefCell;
@@ -50,10 +51,42 @@ fn installed_fixed(ctx: &pango::Context) -> Option<String> {
     names.sort_by_key(|n| (KNOWN.iter().position(|k| k == n).unwrap_or(KNOWN.len()), n.clone()));
     names.into_iter().next()
 }
+/// La familia y el peso que pide un nombre: una familia instalada, o una con su peso detrás («Fira Code Light»). None si no está.
+pub fn resolve(ctx: &pango::Context, name: &str) -> Option<(String, Option<u16>)> {
+    const GENERIC: [&str; 7] = ["monospace", "mono", "sans", "sans-serif", "serif", "system-ui", "ui-monospace"];
+    let name = name.trim();
+    let families = ctx.list_families();
+    let has = |n: &str| families.iter().any(|f| f.name().eq_ignore_ascii_case(n));
+    if has(name) || GENERIC.iter().any(|g| g.eq_ignore_ascii_case(name)) {
+        return Some((name.into(), None));
+    }
+    split_weight(name).filter(|(f, _)| has(f)).map(|(f, w)| (f.into(), Some(w)))
+}
+fn weight(w: u16) -> pango::Weight {
+    match w {
+        ..=100 => pango::Weight::Thin,
+        101..=200 => pango::Weight::Ultralight,
+        201..=300 => pango::Weight::Light,
+        301..=400 => pango::Weight::Normal,
+        401..=500 => pango::Weight::Medium,
+        501..=600 => pango::Weight::Semibold,
+        601..=700 => pango::Weight::Bold,
+        701..=800 => pango::Weight::Ultrabold,
+        _ => pango::Weight::Heavy,
+    }
+}
+/// Los iconos de uso privado de las Nerd Font: se salen de lo que dicen medir.
+fn is_icon(cp: u32) -> bool {
+    matches!(cp, 0xE000..=0xF8FF | 0xF0000..=0x10FFFD)
+}
 impl FontSet {
     pub fn new(ctx: pango::Context, family: &str, points: f64, scale: f64, adjust: f64) -> Self {
         ctx.set_round_glyph_positions(false);
         let mut d = pango::FontDescription::new();
+        // Si no está, se deja el nombre: puede ser un alias de fontconfig.
+        let (family, w) = resolve(&ctx, family).unwrap_or_else(|| (family.into(), None));
+        let regular = w.map_or(pango::Weight::Normal, weight);
+        d.set_weight(regular);
         d.set_family(&if family.eq_ignore_ascii_case("monospace") { family.to_string() } else { format!("{family},Monospace") });
         d.set_size((points * pango::SCALE as f64).round() as i32);
         if !is_fixed(&ctx, &d) {
@@ -63,7 +96,11 @@ impl FontSet {
         }
         let style = |bold, italic| {
             let mut d = d.clone();
-            d.set_weight(if bold { pango::Weight::Bold } else { pango::Weight::Normal });
+            d.set_weight(match (bold, w) {
+                (true, Some(w)) if w > 700 => regular,
+                (true, _) => pango::Weight::Bold,
+                _ => regular,
+            });
             d.set_style(if italic { pango::Style::Italic } else { pango::Style::Normal });
             d
         };
@@ -115,14 +152,26 @@ impl FontSet {
             l.set_text(text);
             let run = l.iter().run_readonly()?;
             let (font, glyphs) = (run.item().analysis().font(), run.glyph_string());
-            let width = glyphs.width() as f64;
+            let (width, mut from) = (glyphs.width() as f64, None);
+            let ink = glyphs.clone().extents(&font).0;
+            if text.chars().next().is_some_and(|c| is_icon(c as u32)) && ink.width() > 0 {
+                let (x, w) = (ink.x() as f64, ink.width() as f64);
+                if attempt == 0 && w > room {
+                    desc.set_size((desc.size() as f64 * room / w) as i32);
+                    continue;
+                }
+                let edge = pango::SCALE as f64;
+                if x < -edge || x + w > room + edge || attempt > 0 {
+                    from = Some(((room - w) / 2.0 - x) as i32)
+                }
+            }
             // Un glifo de otra fuente puede no caber: se reduce hasta que quepa.
             if attempt == 0 && width > room * 1.15 {
                 desc.set_size((desc.size() as f64 * room / width) as i32);
                 continue;
             }
             let slack = room - width;
-            let mut x = if slack.abs() < pango::SCALE as f64 { 0 } else { (slack / 2.0) as i32 };
+            let mut x = if let Some(x) = from { x } else if slack.abs() < pango::SCALE as f64 { 0 } else { (slack / 2.0) as i32 };
             let mut out = Vec::new();
             for g in glyphs.glyph_info() {
                 let geo = g.geometry();

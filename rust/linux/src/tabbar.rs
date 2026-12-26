@@ -1,6 +1,6 @@
 //! La barra de pestañas, arriba o en vertical.
 use crate::ui;
-use crate::window::{Tab, Window};
+use crate::window::{Group, Tab, Window};
 use antterm_core::notify::Mark;
 use antterm_core::TabColor;
 use gtk::{gdk, gio, glib, prelude::*};
@@ -13,13 +13,47 @@ pub struct TabBar {
     items: RefCell<Vec<Item>>,
     window: Weak<Window>,
     vertical: Cell<bool>,
-    renaming: RefCell<Option<(Weak<Tab>, gtk::Entry)>>,
-    dragging: RefCell<Option<Weak<Tab>>>,
+    headers: RefCell<Vec<Header>>,
+    renaming: RefCell<Option<(What, gtk::Entry)>>,
+    dragging: RefCell<Option<What>>,
+    /// La que estaba elegida al pulsar: sigue a la vista hasta soltar, para que nada se mueva bajo el puntero.
+    held: RefCell<Option<Weak<Tab>>>,
+    /// Dónde empezó el gesto. El segundo clic de un doble clic es para lo mismo, aunque ahí haya ya otra cosa.
+    pressed: RefCell<Option<What>>,
+    /// El gesto actual ya movió algo: no es un clic.
+    moved: Cell<bool>,
+    /// A mitad de un arrastre.
+    busy: Cell<bool>,
+}
+/// Una pestaña o la cabecera de un grupo.
+#[derive(Clone)]
+enum What {
+    Tab(Weak<Tab>),
+    Group(String),
+}
+impl PartialEq for What {
+    fn eq(&self, o: &What) -> bool {
+        match (self, o) {
+            (What::Tab(a), What::Tab(b)) => a.ptr_eq(b),
+            (What::Group(a), What::Group(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+struct Header {
+    key: String,
+    root: gtk::Box,
+    label: gtk::Label,
+    mark: gtk::Label,
 }
 struct Item {
     tab: Weak<Tab>,
     root: gtk::Box,
+    /// La línea del título.
+    line: gtk::Box,
     label: gtk::Label,
+    branch: gtk::DrawingArea,
+    detail: gtk::Label,
     mark: gtk::Label,
 }
 fn is(w: &Weak<Tab>, t: &Rc<Tab>) -> bool {
@@ -32,18 +66,18 @@ impl TabBar {
         list.update_property(&[gtk::accessible::Property::Label("Pestañas")]);
         let root = gtk::ScrolledWindow::builder().child(&list).build();
         let b = Rc::new(TabBar {
-            root, list, items: RefCell::default(), window, vertical: Cell::new(false), renaming: RefCell::default(), dragging: RefCell::default(),
+            root, list, items: RefCell::default(), window, vertical: Cell::new(false), renaming: RefCell::default(), headers: RefCell::default(), dragging: RefCell::default(), held: RefCell::default(), pressed: RefCell::default(), moved: Cell::default(), busy: Cell::default(),
         });
         let click = gtk::GestureClick::builder().button(0).build();
         let me = Rc::downgrade(&b);
         click.connect_pressed(move |g, n, x, y| {
             let Some(b) = me.upgrade() else { return };
-            let Some(t) = b.at(x, y).filter(|t| !b.is_renaming(t)) else { return };
-            match g.current_button() {
-                // La × es un botón: elegir aquí la pestaña lo quitaría antes de que llegue su clic.
-                1 if !b.on_button(x, y) => b.pressed(&t, n),
-                3 => b.menu(&t, x, y),
-                _ => {}
+            b.press(g.current_button(), n, x, y)
+        });
+        let me = Rc::downgrade(&b);
+        click.connect_released(move |g, n, _, _| {
+            if let Some(b) = me.upgrade().filter(|_| g.current_button() == 1) {
+                b.release(n)
             }
         });
         b.list.add_controller(click.clone());
@@ -51,17 +85,29 @@ impl TabBar {
         let me = Rc::downgrade(&b);
         drag.connect_drag_begin(move |_, x, y| {
             if let Some(b) = me.upgrade() {
-                b.dragging.replace(b.at(x, y).filter(|_| !b.on_button(x, y)).map(|t| Rc::downgrade(&t)));
+                b.moved.set(false);
+                b.dragging.replace(b.at(x, y).filter(|_| !b.on_button(x, y)));
             }
         });
         let me = Rc::downgrade(&b);
         drag.connect_drag_update(move |g, dx, dy| {
             let (Some(b), Some((x, y))) = (me.upgrade(), g.start_point()) else { return };
-            let t = b.dragging.borrow().as_ref().and_then(|t| t.upgrade());
-            if let Some(t) = t.filter(|_| dx.hypot(dy) >= 4.0 && b.renaming.borrow().is_none()) {
-                b.drag(&t, x + dx, y + dy)
+            if !b.moved.get() && dx.hypot(dy) < 4.0 || b.renaming.borrow().is_some() {
+                return;
+            }
+            let what = b.dragging.borrow().clone();
+            if what.is_some() {
+                b.moved.set(true);
+                b.busy.set(true)
+            }
+            match what {
+                Some(What::Tab(t)) => t.upgrade().iter().for_each(|t| b.drag(t, x + dx, y + dy)),
+                Some(What::Group(k)) => b.drag_group(&k, x + dx, y + dy),
+                None => {}
             }
         });
+        let me = Rc::downgrade(&b);
+        drag.connect_end(move |_, _| me.upgrade().iter().for_each(|b| b.drag_ended()));
         b.list.add_controller(drag.clone());
         drag.group_with(&click);
         b
@@ -80,8 +126,32 @@ impl TabBar {
         let tabs = self.window.upgrade().map(|w| w.tabs.borrow().clone()).unwrap_or_default();
         self.vertical.get() || tabs.len() > 1 || self.renaming.borrow().is_some() || tabs.iter().any(|t| t.is_marked())
     }
+    fn is_editing(&self, w: &What) -> bool {
+        self.renaming.borrow().as_ref().is_some_and(|(r, _)| r == w)
+    }
     pub fn is_renaming(&self, t: &Rc<Tab>) -> bool {
-        self.renaming.borrow().as_ref().is_some_and(|(r, _)| is(r, t))
+        self.is_editing(&What::Tab(Rc::downgrade(t)))
+    }
+    pub fn renaming_group(&self) -> Option<String> {
+        match self.renaming.borrow().as_ref()? {
+            (What::Group(k), _) => Some(k.clone()),
+            _ => None,
+        }
+    }
+    pub fn is_dragging(&self) -> bool {
+        self.busy.get()
+    }
+    pub fn is_held(&self, t: &Rc<Tab>) -> bool {
+        self.held.borrow().as_ref().is_some_and(|h| is(h, t))
+    }
+    pub fn drag_ended(&self) {
+        let held = self.held.take().and_then(|t| t.upgrade());
+        if held.zip(self.window.upgrade()).is_some_and(|(t, w)| w.is_tucked(&t)) {
+            self.reload()
+        }
+        if self.busy.replace(false) {
+            self.window.upgrade().iter().for_each(|w| w.regroup_if_needed())
+        }
     }
 
     // --- Contenido
@@ -104,20 +174,33 @@ impl TabBar {
             self.list.remove(&c)
         }
         let (tabs, current, vertical) = (w.tabs.borrow().clone(), w.current(), self.vertical.get());
-        let pinned = tabs.iter().filter(|t| t.pinned.get()).count();
+        let loose = tabs.iter().filter(|t| t.key.borrow().is_none()).count();
+        let pinned = tabs[..loose].iter().filter(|t| t.pinned.get()).count();
         if vertical && pinned > 0 {
             self.list.append(&gtk::Label::builder().label("FIJADAS").xalign(0.0).css_classes(["heading"]).build())
         }
         let mut items = Vec::new();
-        for (i, t) in tabs.iter().enumerate() {
+        let mut add_item = |t: &Rc<Tab>| {
+            let item = self.item(t, current.as_ref().is_some_and(|c| Rc::ptr_eq(c, t)));
+            item.root.set_visible(!w.is_tucked(t));
+            self.list.append(&item.root);
+            items.push(item)
+        };
+        for (i, t) in tabs[..loose].iter().enumerate() {
             if i == pinned && i > 0 {
                 self.list.append(&gtk::Separator::new(if vertical { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical }))
             }
-            let item = self.item(t, current.as_ref().is_some_and(|c| Rc::ptr_eq(c, t)));
-            self.list.append(&item.root);
-            items.push(item)
+            add_item(t)
+        }
+        let mut headers = Vec::new();
+        for g in w.groups() {
+            let h = self.header(&g);
+            self.list.append(&h.root);
+            headers.push(h);
+            tabs[loose..].iter().filter(|t| t.key.borrow().as_ref() == Some(&g.key)).for_each(&mut add_item)
         }
         self.items.replace(items);
+        self.headers.replace(headers);
         let add = gtk::Button::builder().has_frame(false).focus_on_click(false).tooltip_text("Nueva pestaña").build();
         add.update_property(&[gtk::accessible::Property::Label("Nueva pestaña")]);
         let inside = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -131,6 +214,25 @@ impl TabBar {
         self.list.append(&add);
         self.root.set_visible(self.is_needed())
     }
+    fn header(&self, g: &Group) -> Header {
+        let root = gtk::Box::builder().spacing(3).css_classes(["group"]).tooltip_text(&g.detail).accessible_role(gtk::AccessibleRole::Button).build();
+        root.update_state(&[gtk::accessible::State::Expanded(Some(!g.folded))]);
+        let label = gtk::Label::builder().label(&g.name).xalign(0.0).hexpand(self.vertical.get()).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
+        if !self.vertical.get() {
+            label.set_width_chars((g.name.chars().count() as i32).min(8));
+            label.set_max_width_chars(18)
+        }
+        root.append(&ui::icon(if g.folded { "right" } else { "down" }));
+        root.append(&label);
+        if g.folded {
+            root.append(&gtk::Label::builder().label(g.count.to_string()).css_classes(["count"]).build())
+        }
+        let mark = gtk::Label::builder().css_classes(["mark"]).build();
+        root.append(&mark);
+        let h = Header { key: g.key.clone(), root, label, mark };
+        describe_group(&h, g);
+        h
+    }
     fn item(&self, t: &Rc<Tab>, selected: bool) -> Item {
         let title = t.title();
         let root = gtk::Box::builder().spacing(6).css_classes(["tab"]).accessible_role(gtk::AccessibleRole::Tab).build();
@@ -141,19 +243,28 @@ impl TabBar {
         if let Some(c) = t.color.get() {
             root.add_css_class(&format!("tab-{}", c.id()))
         }
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         if t.pinned.get() {
-            root.append(&ui::icon("pin"))
+            line.append(&ui::icon("pin"))
         }
-        let label = gtk::Label::builder().label(&title).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
+        let label = gtk::Label::builder().label(&title).css_classes(["title"]).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
         if !self.vertical.get() {
             label.set_width_chars(10);
             label.set_max_width_chars(24);
             root.set_hexpand(false);
             root.set_size_request(130, -1)
         }
-        root.append(&label);
+        line.append(&label);
         let mark = gtk::Label::builder().css_classes(["mark"]).build();
-        root.append(&mark);
+        line.append(&mark);
+        let below = gtk::Box::builder().spacing(2).css_classes(["detail"]).visible(self.vertical.get()).build();
+        let (branch, detail) = (ui::icon("branch"), gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build());
+        below.append(&branch);
+        below.append(&detail);
+        let lines = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Center).build();
+        lines.append(&line);
+        lines.append(&below);
+        root.append(&lines);
         if !t.pinned.get() {
             let close = gtk::Button::builder().child(&ui::icon("close")).has_frame(false).focus_on_click(false).valign(gtk::Align::Center).tooltip_text("Cerrar pestaña").build();
             close.update_property(&[gtk::accessible::Property::Label("Cerrar pestaña")]);
@@ -165,13 +276,15 @@ impl TabBar {
             });
             root.append(&close)
         }
-        let i = Item { tab: Rc::downgrade(t), root, label, mark };
+        let i = Item { tab: Rc::downgrade(t), root, line, label, branch, detail, mark };
         describe(&i, t);
         i
     }
     /// Sin rehacer la barra: un clic a medias en ella se perdería.
     pub fn update_marks(&self) {
-        self.items.borrow().iter().for_each(|i| i.tab.upgrade().iter().for_each(|t| describe(i, t)))
+        self.items.borrow().iter().for_each(|i| i.tab.upgrade().iter().for_each(|t| describe(i, t)));
+        let groups = self.window.upgrade().map(|w| w.groups()).unwrap_or_default();
+        self.headers.borrow().iter().for_each(|h| groups.iter().filter(|g| g.key == h.key).for_each(|g| describe_group(h, g)))
     }
     pub fn update_titles(&self) {
         for i in self.items.borrow().iter() {
@@ -187,11 +300,17 @@ impl TabBar {
     fn on_button(&self, x: f64, y: f64) -> bool {
         self.list.pick(x, y, gtk::PickFlags::DEFAULT).is_some_and(|w| w.is::<gtk::Button>() || w.ancestor(gtk::Button::static_type()).is_some())
     }
-    fn at(&self, x: f64, y: f64) -> Option<Rc<Tab>> {
+    fn at(&self, x: f64, y: f64) -> Option<What> {
         let p = gtk::graphene::Point::new(x as f32, y as f32);
-        self.items.borrow().iter().find(|i| i.root.compute_bounds(&self.list).is_some_and(|b| b.contains_point(&p))).and_then(|i| i.tab.upgrade())
+        let inside = |w: &gtk::Box| w.is_visible() && w.compute_bounds(&self.list).is_some_and(|b| b.contains_point(&p));
+        let tab = self.items.borrow().iter().find(|i| inside(&i.root)).map(|i| What::Tab(i.tab.clone()));
+        tab.or_else(|| self.headers.borrow().iter().find(|h| inside(&h.root)).map(|h| What::Group(h.key.clone())))
     }
-    /// Centro de una pestaña y de su franja de color, respecto a `to`. Para las pruebas.
+    /// Dónde está la cabecera de un grupo, respecto a `to`. Para las pruebas.
+    pub fn group_spot(&self, key: &str, to: &impl IsA<gtk::Widget>) -> Option<gtk::graphene::Rect> {
+        self.headers.borrow().iter().find(|h| h.key == key)?.root.compute_bounds(to)
+    }
+    /// Dónde está una pestaña y si la barra es vertical, respecto a `to`. Para las pruebas.
     pub fn spot(&self, t: &Rc<Tab>, to: &impl IsA<gtk::Widget>) -> Option<(gtk::graphene::Rect, bool)> {
         let items = self.items.borrow();
         let i = items.iter().find(|i| is(&i.tab, t))?;
@@ -215,15 +334,108 @@ impl TabBar {
             w.select(t)
         }
     }
-    pub fn drag(&self, t: &Rc<Tab>, x: f64, y: f64) {
-        let before = |i: &&Item| {
-            let Some(b) = i.root.compute_bounds(&self.list) else { return false };
-            !is(&i.tab, t) && if self.vertical.get() { ((b.y() + b.height() / 2.0) as f64) < y } else { ((b.x() + b.width() / 2.0) as f64) < x }
-        };
-        let to = self.items.borrow().iter().filter(before).count();
-        if let Some(w) = self.window.upgrade() {
-            w.move_tab(t, to)
+    pub fn press(&self, button: u32, clicks: i32, x: f64, y: f64) {
+        let Some(mut what) = self.at(x, y).filter(|w| !self.is_editing(w)) else { return };
+        if button == 1 && !self.on_button(x, y) {
+            if clicks == 2 {
+                what = self.pressed.borrow().clone().unwrap_or(what)
+            }
+            self.pressed.replace(Some(what.clone()));
+            self.held.replace(self.window.upgrade().and_then(|w| w.current()).map(|t| Rc::downgrade(&t)));
         }
+        match (button, what) {
+            // La × es un botón: elegir aquí la pestaña lo quitaría antes de que llegue su clic.
+            (1, What::Tab(t)) if !self.on_button(x, y) => t.upgrade().iter().for_each(|t| self.pressed(t, clicks)),
+            (1, What::Group(_)) => self.end_rename(true),
+            (3, What::Tab(t)) => t.upgrade().iter().for_each(|t| self.menu(t, x, y)),
+            (3, What::Group(k)) => self.group_menu(&k, x, y),
+            _ => {}
+        }
+    }
+    /// Una cabecera actúa al soltar: hasta entonces puede ser un arrastre.
+    pub fn release(&self, clicks: i32) {
+        let what = self.pressed.borrow().clone();
+        if let Some(What::Group(k)) = what.filter(|w| !self.moved.get() && !self.is_editing(w)) {
+            self.clicked_group(&k, clicks)
+        }
+    }
+    /// Principio, final y centro a lo largo de la barra. None mientras no se haya colocado.
+    fn extent(&self, w: &gtk::Box) -> Option<(f64, f64)> {
+        let b = w.compute_bounds(&self.list)?;
+        let (a, n) = if self.vertical.get() { (b.y(), b.height()) } else { (b.x(), b.width()) };
+        (n > 0.0).then_some((a as f64, (a + n) as f64))
+    }
+    fn headers_at(&self) -> Option<Vec<(String, (f64, f64))>> {
+        self.headers.borrow().iter().map(|h| Some((h.key.clone(), self.extent(&h.root)?))).collect()
+    }
+    /// Donde acaba la última pestaña.
+    fn end(&self) -> f64 {
+        let (items, headers) = (self.items.borrow(), self.headers.borrow());
+        items.iter().map(|i| &i.root).chain(headers.iter().map(|h| &h.root)).filter(|w| w.is_visible()).filter_map(|w| self.extent(w)).map(|e| e.1).fold(0.0, f64::max)
+    }
+    pub fn drag(&self, t: &Rc<Tab>, x: f64, y: f64) {
+        let p = if self.vertical.get() { y } else { x };
+        // Recién rehecha la barra aún no tiene medidas: se espera al movimiento siguiente.
+        let Some(headers) = self.headers_at() else { return };
+        let mut to = 0;
+        for i in self.items.borrow().iter().filter(|i| !is(&i.tab, t)) {
+            // Las plegadas cuentan donde está su cabecera.
+            let key = i.tab.upgrade().and_then(|t| t.key.borrow().clone());
+            let at = if i.root.is_visible() { self.extent(&i.root) } else { headers.iter().find(|h| Some(&h.0) == key.as_ref()).map(|h| h.1) };
+            let Some((a, b)) = at else { return };
+            to += ((a + b) / 2.0 < p) as usize
+        }
+        // Fuera de los grupos: por debajo de todos, o por encima de la mitad de la primera cabecera.
+        let over = |(n, (_, e)): &(usize, &(String, (f64, f64)))| p >= if *n == 0 { (e.0 + e.1) / 2.0 } else { e.0 };
+        let group = headers.iter().enumerate().filter(over).last().filter(|_| p < self.end()).map(|(_, h)| h.0.clone());
+        if let Some(w) = self.window.upgrade() {
+            w.drop_tab(t, to, group.as_deref())
+        }
+    }
+    pub fn drag_group(&self, key: &str, x: f64, y: f64) {
+        let p = if self.vertical.get() { y } else { x };
+        let Some(headers) = self.headers_at() else { return };
+        let ends = headers.iter().skip(1).map(|h| h.1 .0).chain([self.end()]);
+        let to = headers.iter().zip(ends).filter(|(h, end)| h.0 != key && (h.1 .0 + end) / 2.0 < p).count();
+        if let Some(w) = self.window.upgrade() {
+            w.move_group(key, to)
+        }
+    }
+    pub fn clicked_group(&self, key: &str, clicks: i32) {
+        // El segundo clic deshace el plegado del primero.
+        self.window.upgrade().iter().for_each(|w| w.toggle_fold(key));
+        if clicks == 2 {
+            self.begin_rename_group(key)
+        }
+    }
+    fn group_menu(&self, key: &str, x: f64, y: f64) {
+        let Some(w) = self.window.upgrade() else { return };
+        let Some(g) = w.groups().into_iter().find(|g| g.key == key) else { return };
+        let (menu, m, end) = (gio::Menu::new(), gio::Menu::new(), gio::Menu::new());
+        m.append(Some(if g.folded { "Desplegar" } else { "Plegar" }), Some("tab.fold"));
+        if !w.by_repository.get() {
+            m.append(Some("Renombrar…"), Some("tab.rename"));
+            m.append(Some("Deshacer grupo"), Some("tab.ungroup"))
+        }
+        end.append(Some("Cerrar sus pestañas"), Some("tab.close"));
+        menu.append_section(None, &m);
+        menu.append_section(None, &end);
+        let group = gio::SimpleActionGroup::new();
+        for name in ["fold", "rename", "ungroup", "close"] {
+            let a = gio::SimpleAction::new(name, None);
+            let (w, key) = (self.window.clone(), key.to_string());
+            a.connect_activate(move |_, _| {
+                let Some(w) = w.upgrade() else { return };
+                match name {
+                    "fold" => w.toggle_fold(&key),
+                    "rename" => later(&w, { let key = key.clone(); move |w| w.bar.begin_rename_group(&key) }),
+                    "ungroup" => w.ungroup(&key),
+                    _ => w.close_group(&key),
+                }
+            });
+            group.add_action(&a)
+        }
+        self.popup(&menu, &group, x, y)
     }
     fn menu(&self, t: &Rc<Tab>, x: f64, y: f64) {
         let (menu, m) = (gio::Menu::new(), gio::Menu::new());
@@ -234,6 +446,22 @@ impl TabBar {
         none.append(Some("Ninguno"), Some("tab.color::none"));
         colors.append_section(None, &none);
         m.append_submenu(Some("Color"), &colors);
+        let groups = self.window.upgrade().filter(|w| !w.by_repository.get()).map(|w| w.groups());
+        if let Some(g) = &groups {
+            let (to, other) = (gio::Menu::new(), gio::Menu::new());
+            for g in g {
+                // `_` marcaría una letra de acceso.
+                let i = gio::MenuItem::new(Some(&g.name.replace('_', "__")), None);
+                i.set_action_and_target_value(Some("tab.group"), Some(&g.key.to_variant()));
+                to.append_item(&i)
+            }
+            other.append(Some("Nuevo grupo…"), Some("tab.newgroup"));
+            if t.group.borrow().is_some() {
+                other.append(Some("Sacar del grupo"), Some("tab.ungroup"))
+            }
+            to.append_section(None, &other);
+            m.append_submenu(Some("Mover a grupo"), &to)
+        }
         m.append(Some(if t.pinned.get() { "Soltar pestaña" } else { "Fijar pestaña" }), Some("tab.pin"));
         let end = gio::Menu::new();
         end.append(Some("Cerrar pestaña"), Some("tab.close"));
@@ -242,13 +470,16 @@ impl TabBar {
 
         let group = gio::SimpleActionGroup::new();
         let color = gio::SimpleAction::new_stateful("color", Some(glib::VariantTy::STRING), &t.color.get().map_or("none", |c| c.id()).to_variant());
-        for (name, a) in [("rename", gio::SimpleAction::new("rename", None)), ("pin", gio::SimpleAction::new("pin", None)), ("close", gio::SimpleAction::new("close", None)), ("color", color)] {
+        let own = gio::SimpleAction::new_stateful("group", Some(glib::VariantTy::STRING), &t.group.borrow().clone().unwrap_or_default().to_variant());
+        for (name, a) in [("group", own), ("newgroup", gio::SimpleAction::new("newgroup", None)), ("ungroup", gio::SimpleAction::new("ungroup", None)), ("rename", gio::SimpleAction::new("rename", None)), ("pin", gio::SimpleAction::new("pin", None)), ("close", gio::SimpleAction::new("close", None)), ("color", color)] {
             let (w, tab) = (self.window.clone(), Rc::downgrade(t));
             a.connect_activate(move |_, v| {
                 let (Some(w), Some(t)) = (w.upgrade(), tab.upgrade()) else { return };
                 match name {
-                    // Cuando el menú ya se ha cerrado: al hacerlo devuelve el foco y terminaría la edición.
-                    "rename" => drop(glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || w.bar.begin_rename(&t))),
+                    "rename" => later(&w, move |w| w.bar.begin_rename(&t)),
+                    "newgroup" => later(&w, move |w| w.new_group(&t)),
+                    "group" => w.set_group(&t, v.and_then(|v| v.str())),
+                    "ungroup" => w.set_group(&t, None),
                     "pin" => w.set_pinned(&t, !t.pinned.get()),
                     "close" => w.close_tab(&t),
                     _ => w.set_color(&t, v.and_then(|v| v.str()).and_then(TabColor::parse)),
@@ -256,8 +487,11 @@ impl TabBar {
             });
             group.add_action(&a)
         }
-        let p = gtk::PopoverMenu::from_model_full(&menu, gtk::PopoverMenuFlags::NESTED);
-        p.insert_action_group("tab", Some(&group));
+        self.popup(&menu, &group, x, y)
+    }
+    fn popup(&self, menu: &gio::Menu, group: &gio::SimpleActionGroup, x: f64, y: f64) {
+        let p = gtk::PopoverMenu::from_model_full(menu, gtk::PopoverMenuFlags::NESTED);
+        p.insert_action_group("tab", Some(group));
         // Fuera de la barra: su lista se rehace, y un `ScrolledWindow` no recoloca los menús que cuelgan de él.
         let Some(outer) = self.window.upgrade().map(|w| w.outer.clone()) else { return };
         p.set_parent(&outer);
@@ -283,19 +517,31 @@ impl TabBar {
 
     pub fn begin_rename(&self, t: &Rc<Tab>) {
         self.end_rename(true);
-        let entry = gtk::Entry::builder().text(t.name.borrow().as_deref().unwrap_or("")).placeholder_text(t.automatic_title()).hexpand(true).has_frame(false).width_chars(8).build();
-        entry.update_property(&[gtk::accessible::Property::Label("Nombre de la pestaña")]);
-        {
-            let items = self.items.borrow();
-            let Some(i) = items.iter().find(|i| is(&i.tab, t)) else { return };
-            i.root.insert_child_after(&entry, Some(&i.label));
-            i.label.set_visible(false);
+        let place = self.items.borrow().iter().find(|i| is(&i.tab, t)).map(|i| (i.line.clone(), i.label.clone()));
+        if let Some((line, label)) = place {
+            self.edit(What::Tab(Rc::downgrade(t)), &line, &label, t.name.borrow().as_deref().unwrap_or(""), &t.automatic_title(), "Nombre de la pestaña")
         }
+    }
+    pub fn begin_rename_group(&self, key: &str) {
+        self.end_rename(true);
+        if self.window.upgrade().is_none_or(|w| w.by_repository.get()) {
+            return;
+        }
+        let place = self.headers.borrow().iter().find(|h| h.key == key).map(|h| (h.root.clone(), h.label.clone()));
+        if let Some((line, label)) = place {
+            self.edit(What::Group(key.into()), &line, &label, key, key, "Nombre del grupo")
+        }
+    }
+    fn edit(&self, what: What, line: &gtk::Box, label: &gtk::Label, text: &str, placeholder: &str, name: &str) {
+        let entry = gtk::Entry::builder().text(text).placeholder_text(placeholder).hexpand(true).has_frame(false).width_chars(8).build();
+        entry.update_property(&[gtk::accessible::Property::Label(name)]);
+        line.insert_child_after(&entry, Some(label));
+        label.set_visible(false);
         ui::compose(&entry);
-        let (w, tab) = (self.window.clone(), Rc::downgrade(t));
+        let (w, own) = (self.window.clone(), what.clone());
         // Solo si sigue siendo este campo: puede haberse cerrado ya, o haber otro.
         let end = move |e: &gtk::Entry, save: bool| {
-            if let Some(w) = w.upgrade().filter(|w| w.bar.renaming.borrow().as_ref().is_some_and(|(t, x)| t.ptr_eq(&tab) && x == e)) {
+            if let Some(w) = w.upgrade().filter(|w| w.bar.renaming.borrow().as_ref().is_some_and(|(t, x)| *t == own && x == e)) {
                 w.bar.end_rename(save)
             }
         };
@@ -324,22 +570,24 @@ impl TabBar {
             });
         }));
         entry.add_controller(focus);
-        self.renaming.replace(Some((Rc::downgrade(t), entry.clone())));
+        self.renaming.replace(Some((what, entry.clone())));
         self.root.set_visible(true);
         entry.grab_focus();
     }
     pub fn end_rename(&self, save: bool) {
-        let Some((tab, entry)) = self.renaming.take() else { return };
+        let Some((what, entry)) = self.renaming.take() else { return };
         let text = entry.text();
         let focused = entry.root().and_then(|r| r.focus()).is_some_and(|w| w == entry || w.is_ancestor(&entry));
         let Some(w) = self.window.upgrade() else { return };
         if let Some(t) = w.current().filter(|_| focused) {
             t.active().grab_focus();
         }
-        match tab.upgrade().filter(|_| save) {
-            Some(t) => w.rename(&t, &text),
-            None => self.reload(),
+        match what {
+            What::Tab(t) if save && t.upgrade().is_some() => t.upgrade().iter().for_each(|t| w.rename(t, &text)),
+            What::Group(k) if save => w.rename_group(&k, &text),
+            _ => self.reload(),
         }
+        w.regroup_if_needed()
     }
     /// El campo del nombre, si se está editando. Para las pruebas.
     pub fn entry(&self) -> Option<gtk::Entry> {
@@ -352,16 +600,36 @@ impl TabBar {
         }
     }
 }
-fn describe(i: &Item, t: &Rc<Tab>) {
-    let title = t.title();
-    let color = t.color.get().map_or(String::new(), |c| format!(", {}", c.label().to_lowercase()));
-    i.root.set_tooltip_text(Some(&title));
-    let mark = t.mark.get();
-    i.mark.set_visible(mark.is_some());
-    i.mark.set_label(mark.map_or("", |m| m.symbol()));
+/// Cuando el menú ya se ha cerrado: al hacerlo devuelve el foco y terminaría la edición.
+fn later(w: &Rc<Window>, f: impl FnOnce(&Rc<Window>) + 'static) {
+    let w = Rc::downgrade(w);
+    glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+        if let Some(w) = w.upgrade() {
+            f(&w)
+        }
+    });
+}
+fn show_mark(l: &gtk::Label, mark: Option<Mark>) {
+    l.set_visible(mark.is_some());
+    l.set_label(mark.map_or("", |m| m.symbol()));
     for (m, class) in [(Mark::Done, "done"), (Mark::Failed, "failed"), (Mark::Asked, "asked")] {
-        if mark == Some(m) { i.mark.add_css_class(class) } else { i.mark.remove_css_class(class) }
+        if mark == Some(m) { l.add_css_class(class) } else { l.remove_css_class(class) }
     }
+}
+fn describe_group(h: &Header, g: &Group) {
+    show_mark(&h.mark, g.mark);
+    let said = g.mark.map_or(String::new(), |m| format!(", {}", m.label()));
+    h.root.update_property(&[gtk::accessible::Property::Label(&format!("Grupo {}, {} {}{said}", g.name, g.count, if g.count == 1 { "pestaña" } else { "pestañas" }))])
+}
+fn describe(i: &Item, t: &Rc<Tab>) {
+    let (title, (detail, is_branch)) = (t.title(), t.detail());
+    let color = t.color.get().map_or(String::new(), |c| format!(", {}", c.label().to_lowercase()));
+    i.detail.set_text(&detail);
+    i.branch.set_visible(is_branch);
+    i.root.set_tooltip_text(Some(&if detail.is_empty() { title.clone() } else { format!("{title}\n{detail}") }));
+    let mark = t.mark.get();
+    show_mark(&i.mark, mark);
+    let about = if detail.is_empty() { String::new() } else { format!(", {}{detail}", if is_branch { "rama " } else { "" }) };
     let said = mark.map_or(String::new(), |m| format!(", {}", m.label()));
-    i.root.update_property(&[gtk::accessible::Property::Label(&format!("{title}{said}{}{color}", if t.pinned.get() { ", fijada" } else { "" }))])
+    i.root.update_property(&[gtk::accessible::Property::Label(&format!("{title}{about}{said}{}{color}", if t.pinned.get() { ", fijada" } else { "" }))])
 }
