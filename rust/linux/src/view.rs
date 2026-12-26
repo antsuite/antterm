@@ -24,6 +24,8 @@ pub enum ViewEvent {
     Exited,
     /// El usuario borró la pantalla.
     Cleared,
+    /// Acabó un comando o un programa pide un aviso.
+    Notice(Event),
 }
 type Hook = Rc<dyn Fn(&TerminalView, ViewEvent)>;
 
@@ -662,6 +664,7 @@ impl TerminalView {
                 self.emit(ViewEvent::Changed);
                 self.queue_draw()
             }
+            Event::Finished(_) | Event::Notify { .. } => self.emit(ViewEvent::Notice(e)),
             Event::WorkingDirectory(_) => {} // se consulta al sistema, sin depender del shell
         }
     }

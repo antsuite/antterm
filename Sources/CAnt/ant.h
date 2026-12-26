@@ -14,6 +14,7 @@ typedef struct AntTerminal AntTerminal;
 typedef struct AntSession AntSession;
 typedef struct AntLock AntLock;
 typedef struct AntStore AntStore;
+typedef struct AntPace AntPace;
 
 typedef struct { uint32_t cp, fg, bg, ul; uint16_t flags, link; } AntCell;
 typedef struct { int64_t anchor_line, anchor_col, head_line, head_col; bool rectangular; } AntSelection;
@@ -152,6 +153,13 @@ void ant_history_prune(const AntStore *s, size_t days, size_t megabytes);
 double ant_history_wait(size_t bytes); // segundos
 AntBuf ant_history_runs(const uint8_t *_Nullable p, size_t n, const AntColors *c, size_t last_lines);
 AntBuf ant_history_label(uint8_t kind, int64_t t); // 0 día, 1 hora, 2 nota
+
+// Avisos (rust/ffi/src/notify.rs)
+AntBuf ant_notice_finished(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_notice_asked(const uint8_t *_Nullable p, size_t n);
+AntPace *ant_pace_new(void);
+void ant_pace_free(AntPace *p);
+double ant_pace_hold(AntPace *p); // segundos que faltan
 
 // Git: nombre de la operación y argumentos (rust/ffi/src/git.rs).
 AntBuf ant_git(const uint8_t *_Nullable p, size_t n);

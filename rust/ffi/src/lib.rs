@@ -3,6 +3,7 @@
 #![allow(clippy::missing_safety_doc)]
 mod git;
 mod history;
+mod notify;
 mod wire;
 
 use antterm_core::cell::Cell;
@@ -437,13 +438,19 @@ pub extern "C" fn ant_term_last_command(t: &Terminal) -> AntBuf {
 type OnEvent = extern "C" fn(*mut c_void, u8, *const u8, usize);
 fn deliver(e: Event, ctx: *mut c_void, f: OnEvent) {
     let (kind, s) = match e {
+        // Con campos, en el formato de `wire`.
+        Event::Finished(e) => return send(5, &notify::write_finished(&e), ctx, f),
+        Event::Notify { title, body } => return send(6, &notify::write_request(title, &body), ctx, f),
         Event::Title(s) => (0, s),
         Event::Bell => (1, String::new()),
         Event::Clipboard(s) => (2, s),
         Event::WorkingDirectory(s) => (3, s),
         Event::ColorsChanged => (4, String::new()),
     };
-    f(ctx, kind, s.as_ptr(), s.len())
+    send(kind, s.as_bytes(), ctx, f)
+}
+fn send(kind: u8, b: &[u8], ctx: *mut c_void, f: OnEvent) {
+    f(ctx, kind, b.as_ptr(), b.len())
 }
 #[no_mangle]
 pub extern "C" fn ant_term_events(t: &mut Terminal, ctx: *mut c_void, f: OnEvent) {
@@ -619,10 +626,10 @@ fn write_config(c: &Config) -> AntBuf {
     for v in [c.font_size, c.padding_x, c.padding_y, c.cell_height_adjust, c.background_opacity, c.unfocused_split_opacity, c.git_panel_width, c.tab_bar_width] {
         w.real(v)
     }
-    for v in [c.cursor_style as usize, c.scrollback_lines, c.window_cols, c.window_rows, c.tab_history_days, c.tab_history_size] {
+    for v in [c.cursor_style as usize, c.scrollback_lines, c.window_cols, c.window_rows, c.tab_history_days, c.tab_history_size, c.command_notifications_after] {
         w.int(v)
     }
-    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards, c.tab_history] {
+    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards, c.tab_history, c.command_notifications, c.program_notifications] {
         w.bool(v)
     }
     w.str(&c.option_as_alt);

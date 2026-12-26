@@ -1,6 +1,7 @@
 //! La barra de pestañas, arriba o en vertical.
 use crate::ui;
 use crate::window::{Tab, Window};
+use antterm_core::notify::Mark;
 use antterm_core::TabColor;
 use gtk::{gdk, gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
@@ -19,6 +20,7 @@ struct Item {
     tab: Weak<Tab>,
     root: gtk::Box,
     label: gtk::Label,
+    mark: gtk::Label,
 }
 fn is(w: &Weak<Tab>, t: &Rc<Tab>) -> bool {
     std::ptr::eq(w.as_ptr(), Rc::as_ptr(t))
@@ -150,6 +152,8 @@ impl TabBar {
             root.set_size_request(130, -1)
         }
         root.append(&label);
+        let mark = gtk::Label::builder().css_classes(["mark"]).build();
+        root.append(&mark);
         if !t.pinned.get() {
             let close = gtk::Button::builder().child(&ui::icon("close")).has_frame(false).focus_on_click(false).valign(gtk::Align::Center).tooltip_text("Cerrar pestaña").build();
             close.update_property(&[gtk::accessible::Property::Label("Cerrar pestaña")]);
@@ -161,9 +165,13 @@ impl TabBar {
             });
             root.append(&close)
         }
-        let i = Item { tab: Rc::downgrade(t), root, label };
+        let i = Item { tab: Rc::downgrade(t), root, label, mark };
         describe(&i, t);
         i
+    }
+    /// Sin rehacer la barra: un clic a medias en ella se perdería.
+    pub fn update_marks(&self) {
+        self.items.borrow().iter().for_each(|i| i.tab.upgrade().iter().for_each(|t| describe(i, t)))
     }
     pub fn update_titles(&self) {
         for i in self.items.borrow().iter() {
@@ -348,5 +356,12 @@ fn describe(i: &Item, t: &Rc<Tab>) {
     let title = t.title();
     let color = t.color.get().map_or(String::new(), |c| format!(", {}", c.label().to_lowercase()));
     i.root.set_tooltip_text(Some(&title));
-    i.root.update_property(&[gtk::accessible::Property::Label(&format!("{title}{}{color}", if t.pinned.get() { ", fijada" } else { "" }))])
+    let mark = t.mark.get();
+    i.mark.set_visible(mark.is_some());
+    i.mark.set_label(mark.map_or("", |m| m.symbol()));
+    for (m, class) in [(Mark::Done, "done"), (Mark::Failed, "failed"), (Mark::Asked, "asked")] {
+        if mark == Some(m) { i.mark.add_css_class(class) } else { i.mark.remove_css_class(class) }
+    }
+    let said = mark.map_or(String::new(), |m| format!(", {}", m.label()));
+    i.root.update_property(&[gtk::accessible::Property::Label(&format!("{title}{said}{}{color}", if t.pinned.get() { ", fijada" } else { "" }))])
 }

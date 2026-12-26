@@ -7,8 +7,17 @@ public enum TerminalEvent: Equatable {
     case clipboard(String)
     case workingDirectory(String)
     case colorsChanged
+    /// Acabó un comando; solo con tarjetas.
+    case finished(CommandEnd)
+    /// Un programa pide un aviso; ya limpio.
+    case notify(title: String?, body: String)
 
     init(_ kind: UInt8, _ p: UnsafePointer<UInt8>, _ n: Int) {
+        if kind > 4 {
+            var r = Reader(copying: p, n)
+            self = kind == 5 ? .finished(CommandEnd(&r)) : .notify(title: r.text(), body: r.str())
+            return
+        }
         let s = String(decoding: UnsafeBufferPointer(start: p, count: n), as: UTF8.self)
         switch kind {
         case 0: self = .title(s)

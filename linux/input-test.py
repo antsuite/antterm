@@ -159,6 +159,11 @@ def tabs():
         except sp.TimeoutExpired: return False
     check("al salir, la fijada queda guardada", lambda: closed() and "/usr/share" in state())
     app = launch(); check("al volver sigue guardada", lambda: "/usr/share" in state())
+    app.kill(); app.wait()
+    open(".config/antterm/config", "a").write("command-cards = true\ncommand-notifications-after = 1\n"); app = launch(); combo("ctrl+shift", "t"); time.sleep(1)
+    spot = lambda: b"".join(grab(146, 146, 16, 18)); enter("sleep 2; false"); combo("alt", "1"); time.sleep(0.4); quiet = spot()
+    check("al acabar en otra pestaña aparece la marca", lambda: spot() != quiet); shot("u1-marca")
+    combo("alt", "3"); time.sleep(0.4); combo("alt", "1"); time.sleep(0.4); check("y al mirarla se quita", lambda: spot() == quiet)
     combo("alt", "1"); time.sleep(0.4); enter("pwd > ~/p8"); check("vuelve en su carpeta", lambda: read("p8") == "/usr/share"); shot("u-fijada")
     app.kill(); app.wait()
     # Un shell que no arranca: la tecla que pide el aviso cierra las pestañas, pero la fijada sigue guardada.

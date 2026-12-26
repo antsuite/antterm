@@ -7,6 +7,7 @@ use crate::view::{TerminalView, ViewEvent};
 use crate::App;
 use crate::recorder::{self, Record};
 use antterm_core::history::{note, Entry};
+use antterm_core::notify::Mark;
 use antterm_core::split::{Direction, SplitTree};
 use antterm_core::tabs::{clean_name, moved, place};
 use antterm_core::{Config, SavedTab, TabColor};
@@ -24,6 +25,8 @@ pub struct Tab {
     pub name: RefCell<Option<String>>,
     pub color: Cell<Option<TabColor>>,
     pub pinned: Cell<bool>,
+    /// Lo que pasó en ella sin que se mirara.
+    pub mark: Cell<Option<Mark>>,
     last_directory: RefCell<Option<String>>,
     /// Lo que lleva el histórico.
     pub record: RefCell<Record>,
@@ -107,7 +110,7 @@ impl Tab {
         panel.root.set_visible(false);
         let t = Rc::new(Tab {
             root, splits, panel, panes: RefCell::default(), active: RefCell::new(v.clone()), name: RefCell::default(), color: Cell::default(),
-            pinned: Cell::default(), last_directory, record: RefCell::default(), missing: RefCell::default(), panel_choice: Cell::new(None),
+            pinned: Cell::default(), mark: Cell::default(), last_directory, record: RefCell::default(), missing: RefCell::default(), panel_choice: Cell::new(None),
             panel_placed: Cell::new(false), window: Rc::downgrade(window),
         });
         t.splits.set_color(ui::divider(v.background()));
@@ -173,6 +176,7 @@ impl Tab {
                     }
                 }
                 ViewEvent::Cleared => t.app().iter().for_each(|a| a.recorder.flush(&t)),
+                ViewEvent::Notice(e) => t.app().iter().for_each(|a| a.notifier.handle(a, &t, v, e.clone())),
                 ViewEvent::Exited => {
                     // Si el shell falló al abrir, la fijada queda para la próxima vez.
                     let keep = gtk::subclass::prelude::ObjectSubclassIsExt::imp(v).failed_to_start.get();
@@ -185,6 +189,22 @@ impl Tab {
             }
         });
         self.update_siblings()
+    }
+    pub fn window(&self) -> Option<Rc<Window>> {
+        self.window.upgrade()
+    }
+    pub fn set_mark(&self, m: Option<Mark>) {
+        self.mark.set(m);
+        if let Some(w) = self.window() {
+            w.bar.update_marks()
+        }
+    }
+    /// Elige un panel aunque otro esté ampliado.
+    pub fn reveal(&self, v: &TerminalView) {
+        if self.splits.zoomed().is_some_and(|z| z != v.id()) {
+            self.splits.set_zoomed(None)
+        }
+        self.focus(v)
     }
     pub fn app(&self) -> Option<Rc<App>> {
         self.window.upgrade()?.app.upgrade()
@@ -264,7 +284,7 @@ impl Tab {
     fn failed(&self, e: &std::io::Error) {
         ui::alert(self.window.upgrade().map(|w| w.win.clone().upcast()).as_ref(), "No se pudo abrir el terminal", &e.to_string())
     }
-    fn close(self: &Rc<Self>, v: &TerminalView) {
+    pub fn close(self: &Rc<Self>, v: &TerminalView) {
         if self.panes.borrow().len() <= 1 {
             if let Some(w) = self.window.upgrade() {
                 w.remove(self)
@@ -285,6 +305,7 @@ impl Tab {
                 self.focus(&n)
             }
         }
+        app.iter().for_each(|a| a.notifier.forget(a, v));
         v.shutdown();
         self.splits.remove(v.id());
         self.update_siblings();
@@ -294,6 +315,9 @@ impl Tab {
     fn shutdown(&self) {
         self.record.borrow_mut().stop();
         self.panel.close();
+        if let Some(a) = self.app() {
+            self.panes().iter().for_each(|v| a.notifier.forget(&a, v))
+        }
         self.panes().iter().for_each(|p| p.shutdown())
     }
     fn busy(&self) -> Vec<TerminalView> {
@@ -403,6 +427,9 @@ impl Window {
                 t.panes().iter().for_each(|p| p.focus_changed());
                 t.panel.refresh()
             }
+            if let Some((a, t)) = me.upgrade().and_then(|w| Some((w.app.upgrade()?, w.current()?))) {
+                a.notifier.seen(&a, &t)
+            }
         });
         let me = Rc::downgrade(&w);
         w.book.connect_switch_page(move |_, _, n| {
@@ -412,6 +439,9 @@ impl Window {
             let Some(t) = w.tab_at(n) else { return };
             let v = t.active();
             glib::idle_add_local_once(move || {
+                if let Some((a, t)) = w.app.upgrade().zip(w.current()) {
+                    a.notifier.seen(&a, &t)
+                }
                 w.bar.reload();
                 if t.panes().contains(&v) && w.current().is_some_and(|c| Rc::ptr_eq(&c, &t)) && w.bar.entry().is_none() {
                     t.focus(&v);

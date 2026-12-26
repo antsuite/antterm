@@ -99,6 +99,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         window?.title = t.title
         refreshBar()
         if bar.renaming == nil { bar.reveal(t) }
+        AppDelegate.shared.notifier.seen(t)
     }
     private func refreshBar() {
         bar.reload()
@@ -215,7 +216,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Ventana
 
     func windowDidResize(_ n: Notification) { content.layoutSubtreeIfNeeded(); current.updatePanel() }
-    func windowDidBecomeKey(_ n: Notification) { current.git.refresh(); current.panes.forEach { $0.focusChanged() } }
+    func windowDidBecomeKey(_ n: Notification) { current.git.refresh(); current.panes.forEach { $0.focusChanged() }; AppDelegate.shared.notifier.seen(current) }
     func windowDidResignKey(_ n: Notification) { current.panes.forEach { $0.focusChanged() } }
     func windowDidChangeOcclusionState(_ n: Notification) { current.redrawAll() }
     func windowShouldClose(_ w: NSWindow) -> Bool {

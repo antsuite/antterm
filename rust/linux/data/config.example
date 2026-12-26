@@ -49,6 +49,14 @@
 # tab-history-days = 30
 # tab-history-size = 500
 
+# Avisos: del sistema y con una marca en la pestaña cuando acaba un comando largo que no estás mirando.
+# Necesitan las tarjetas (command-cards) y un shell compatible.
+# command-notifications = true
+# Segundos desde los que un comando es largo (1 a 86400)
+# command-notifications-after = 10
+# Los que piden los programas (OSC 9 y OSC 777)
+# program-notifications = true
+
 # git-panel: auto (aparece al entrar en un repositorio) o hidden (solo con Ctrl+Mayús+G)
 # git-panel = auto
 # git-panel-width = 360

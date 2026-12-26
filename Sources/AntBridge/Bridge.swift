@@ -37,6 +37,7 @@ package struct Reader {
     private let data: [UInt8]
     private var at = 0
     package init(_ b: AntBuf) { data = bytes(b) ?? [] }
+    package init(copying p: UnsafePointer<UInt8>, _ n: Int) { data = Array(UnsafeBufferPointer(start: p, count: n)) }
     package mutating func raw() -> ArraySlice<UInt8> { let n = int(); defer { at += n }; return data[at..<(at + n)] }
     private mutating func word() -> UInt64 {
         defer { at += 8 }

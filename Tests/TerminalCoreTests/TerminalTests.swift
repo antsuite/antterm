@@ -491,6 +491,38 @@ private func hist(_ t: Terminal) -> [String] {
     }
 }
 
+@Suite struct NoticeTests {
+    @Test func settings() {
+        let d = Config(), c = Config.parse("command-notifications = false\ncommand-notifications-after = 3\nprogram-notifications = false")
+        #expect(d.commandNotifications && d.commandNotificationsAfter == 10 && d.programNotifications && d.tabHistory && d.tabHistorySize == 500)
+        #expect(!c.commandNotifications && c.commandNotificationsAfter == 3 && !c.programNotifications && c.errors.isEmpty && c.optionAsAlt == "false")
+    }
+    @Test func noticesCrossTheBridge() throws {
+        let home = NSTemporaryDirectory() + "ant-notice-\(getpid())"
+        try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(atPath: home) }
+        var o = Session.Options(); o.cards = true; o.directory = "/usr/lib"; o.environment = ["HOME": home, "ZDOTDIR": home, "SHELL": "/bin/zsh", "XDG_CACHE_HOME": home]
+        let s = try Session(o), lock = NSLock()
+        nonisolated(unsafe) var ends: [CommandEnd] = [], asked: [String] = []
+        s.onEvent = { e in
+            lock.lock(); defer { lock.unlock() }
+            if case .finished(let f) = e { ends.append(f) }
+            if case .notify(let t, let b) = e { asked.append("\(t ?? "-")|\(b)") }
+        }
+        s.start(); defer { s.terminate() }
+        func wait(_ ok: () -> Bool) { for _ in 0..<100 { lock.lock(); let done = ok(); lock.unlock(); if done { return }; usleep(50_000) } }
+        usleep(500_000)
+        s.write("printf '\\e]777;notify;T;hola\\a\\e]9;adiós\\a'\r"); wait { asked.count == 2 }
+        #expect(asked == ["T|hola", "-|adiós"])
+        s.write("sleep 1.1; false\r"); wait { ends.contains { $0.status == 1 } }
+        let c = Config.parse("command-notifications-after = 1"), last = try #require(ends.last)
+        let n = try #require(Notice.finished(last, tab: "web", config: c))
+        #expect(n.title == "✗ sleep 1.1; false" && n.body == "Falló (1) · 1 s · web · /usr/lib" && n.mark == .failed)
+        #expect(Notice.finished(last, tab: nil, config: Config()) == nil && Notice.finished(last, tab: nil, config: Config.parse("command-notifications = false")) == nil)
+        #expect(Notice.asked(title: nil, body: "b", tab: "web", config: Config())?.title == "web" && Notice.asked(title: nil, body: "b", tab: "", config: Config.parse("program-notifications = false")) == nil)
+        let p = Pace(); #expect(p.hold() == 0 && p.hold() > 4)
+    }
+}
+
 @Suite struct SplitTests {
     let r = CGRect(x: 0, y: 0, width: 201, height: 101)
     @Test func layoutAndNavigation() {

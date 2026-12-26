@@ -57,6 +57,8 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     private var searchBar: NSView?, searchField: NSSearchField?, searchLabel: NSTextField?
     private var matches: [SearchMatch] = [], matchIndex = 0
 
+    /// Para los avisos: ni otro panel ni otra ejecución lo repiten.
+    let id = UUID().uuidString
     static var pasteboard = NSPasteboard.general
 
     /// Trae contenido de una sesión anterior.
@@ -109,6 +111,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
 
     /// Deja de usar la vista: cierra el proceso.
     func shutdown() {
+        AppDelegate.shared.notifier.forget(self)
         blinkTimer?.invalidate(); autoscroll?.invalidate(); scrollEnd?.invalidate(); cardTick?.invalidate()
         session.onOutput = nil; session.onEvent = nil; session.onExit = nil
         if !hasExited { session.terminate() }
@@ -378,6 +381,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
             if now - lastBell > 0.2 { lastBell = now; NSSound.beep(); if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) } }
         case .clipboard(let s): copy(s)
         case .colorsChanged: delegate?.terminalChanged(self); scheduleFrame()
+        case .finished, .notify: AppDelegate.shared.notifier.handle(e, from: self)
         case .workingDirectory: break // se consulta al sistema, sin depender del shell
         }
     }

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 mod cards;
 mod history;
+mod notify;
 mod tabs;
 
 struct Test {
@@ -91,6 +92,7 @@ pub fn start(app: Rc<App>, dir: String) {
         cards::cards(&t).await;
         tabs::tabs(&t).await;
         history::history(&t).await;
+        notify::notify(&t).await;
         println!("{} correctas, {} con fallo", t.ok.get(), t.bad.get());
         let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("antterm-prueba-{}", std::process::id())));
         let _ = std::fs::remove_dir_all(home());

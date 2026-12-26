@@ -15,6 +15,8 @@ final class TerminalTab: TerminalViewDelegate {
     var name: String? { didSet { showTitle() } }
     var color: TabColor?
     var pinned = false
+    /// Lo que pasó en ella sin que se mirara.
+    var mark: Notice.Mark? { didSet { owner?.bar.reload() } }
     private(set) var automaticTitle = "antTerm"
     var title: String { name ?? automaticTitle }
     private var lastDirectory: String?

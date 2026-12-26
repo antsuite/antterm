@@ -1,4 +1,5 @@
 use crate::cell::*;
+use crate::notify;
 use crate::terminal::*;
 
 /// Máquina de estados basada en el analizador VT500 de Paul Williams (vt100.net), con UTF-8.
@@ -681,6 +682,11 @@ impl Terminal {
                     self.pen.link = self.links.len() as u16;
                     self.links.push(uri.into());
                     self.link_index.insert(uri.into(), self.pen.link);
+                }
+            }
+            9 | 777 => {
+                if let Some((title, body)) = notify::request(code, arg) {
+                    self.emit(Event::Notify { title, body })
                 }
             }
             10..=12 => {

@@ -8,6 +8,7 @@ pub mod git;
 pub mod history;
 pub mod input;
 pub mod layout;
+pub mod notify;
 mod parser;
 pub mod selection;
 pub mod session;
