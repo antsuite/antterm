@@ -5,7 +5,8 @@ use crate::tabbar::TabBar;
 use crate::ui;
 use crate::view::{TerminalView, ViewEvent};
 use crate::App;
-use antterm_core::session::home;
+use crate::recorder::{self, Record};
+use antterm_core::history::{note, Entry};
 use antterm_core::split::{Direction, SplitTree};
 use antterm_core::tabs::{clean_name, moved, place};
 use antterm_core::{Config, SavedTab, TabColor};
@@ -24,6 +25,8 @@ pub struct Tab {
     pub color: Cell<Option<TabColor>>,
     pub pinned: Cell<bool>,
     last_directory: RefCell<Option<String>>,
+    /// Lo que lleva el histórico.
+    pub record: RefCell<Record>,
     /// La carpeta de una fijada que ahora no existe (un disco sin montar): se conserva mientras el shell no vaya a otra.
     missing: RefCell<Option<String>>,
     /// None: según la configuración; si el usuario usa el atajo, manda su elección.
@@ -43,6 +46,8 @@ pub struct Window {
     menu: gtk::MenuButton,
     pub tabs: RefCell<Vec<Rc<Tab>>>,
     closing: Cell<bool>,
+    /// Aviso al pie: lo que había abierto la última vez.
+    pub notice: RefCell<Option<gtk::Box>>,
     app: Weak<App>,
 }
 
@@ -52,12 +57,47 @@ pub struct Launch {
     pub directory: Option<String>,
     pub font_size: Option<f64>,
     pub command: Option<Vec<String>>,
+    /// Contenido de una sesión anterior y la nota que va debajo.
+    pub restore: Option<(String, String)>,
 }
 
 impl Tab {
     fn new(window: &Rc<Window>, config: Rc<Config>, l: Launch) -> std::io::Result<Rc<Tab>> {
-        let last_directory = RefCell::new(l.directory.clone());
-        let v = TerminalView::new(config.clone(), l.directory, l.font_size, l.command)?;
+        let v = TerminalView::new(config.clone(), l)?;
+        let tree = SplitTree::Leaf(v.id());
+        Ok(Self::with(window, config, vec![v], tree))
+    }
+    /// Vuelve a abrir una guardada, con un shell nuevo en cada panel. Si alguno falla, no queda ninguno.
+    fn reopen(window: &Rc<Window>, app: &App, e: &Entry) -> std::io::Result<Rc<Tab>> {
+        let store = app.recorder.store().ok_or(std::io::ErrorKind::NotFound)?;
+        let mut views: Vec<TerminalView> = Vec::new();
+        for (i, p) in e.panes.iter().enumerate() {
+            let text = store.text(&e.id, i).filter(|t| !t.is_empty());
+            let restore = text.map(|t| (t, note(e.closed.unwrap_or(e.updated))));
+            match TerminalView::new(app.config(), Launch { directory: existing(&p.directory), restore, ..Default::default() }) {
+                Ok(v) => views.push(v),
+                Err(e) => {
+                    views.iter().for_each(|v| v.shutdown());
+                    return Err(e);
+                }
+            }
+        }
+        let tree = recorder::tree(&e.layout, &views);
+        let t = Self::with(window, app.config(), views, tree);
+        t.name.replace(e.name.clone());
+        t.color.set(e.color);
+        t.pinned.set(e.pinned);
+        let active = t.panes().iter().position(|v| *v == t.active()).and_then(|i| e.panes[i].directory.clone());
+        if existing(&active).is_none() {
+            t.missing.replace(active);
+        }
+        app.recorder.adopt(&t, e);
+        Ok(t)
+    }
+    fn with(window: &Rc<Window>, config: Rc<Config>, panes: Vec<TerminalView>, tree: SplitTree) -> Rc<Tab> {
+        let first = tree.leaves()[0];
+        let v = panes.iter().find(|v| v.id() == first).unwrap().clone();
+        let last_directory = RefCell::new(v.directory());
         let splits = SplitContainer::new();
         let panel = GitPanel::new(config.git_pull_requests);
         let root = gtk::Paned::builder().orientation(gtk::Orientation::Horizontal).start_child(&splits).end_child(&panel.root).build();
@@ -67,12 +107,12 @@ impl Tab {
         panel.root.set_visible(false);
         let t = Rc::new(Tab {
             root, splits, panel, panes: RefCell::default(), active: RefCell::new(v.clone()), name: RefCell::default(), color: Cell::default(),
-            pinned: Cell::default(), last_directory, missing: RefCell::default(), panel_choice: Cell::new(None),
+            pinned: Cell::default(), last_directory, record: RefCell::default(), missing: RefCell::default(), panel_choice: Cell::new(None),
             panel_placed: Cell::new(false), window: Rc::downgrade(window),
         });
         t.splits.set_color(ui::divider(v.background()));
-        t.add(&v);
-        t.splits.set_tree(SplitTree::Leaf(v.id()));
+        panes.iter().for_each(|v| t.add(v));
+        t.splits.set_tree(tree);
         let w = Rc::downgrade(&t);
         t.panel.set_repository_changed(move || w.upgrade().iter().for_each(|t| t.update_panel()));
         let w = Rc::downgrade(&t);
@@ -81,7 +121,7 @@ impl Tab {
                 t.active().grab_focus();
             })
         });
-        Ok(t)
+        t
     }
     pub fn active(&self) -> TerminalView {
         self.active.borrow().clone()
@@ -122,8 +162,17 @@ impl Tab {
                     t.panes().iter().for_each(|p| p.queue_draw());
                     t.follow()
                 }
-                ViewEvent::Changed if *t.active.borrow() == *v => t.follow(),
-                ViewEvent::Changed => {}
+                ViewEvent::Changed => {
+                    if *t.active.borrow() == *v { t.follow() } else { drop(v.directory()) }
+                    if let Some(a) = t.app() {
+                        a.recorder.changed(&t);
+                        a.warn_history();
+                        if v.session().used() {
+                            a.hide_notice()
+                        }
+                    }
+                }
+                ViewEvent::Cleared => t.app().iter().for_each(|a| a.recorder.flush(&t)),
                 ViewEvent::Exited => {
                     // Si el shell falló al abrir, la fijada queda para la próxima vez.
                     let keep = gtk::subclass::prelude::ObjectSubclassIsExt::imp(v).failed_to_start.get();
@@ -136,6 +185,15 @@ impl Tab {
             }
         });
         self.update_siblings()
+    }
+    pub fn app(&self) -> Option<Rc<App>> {
+        self.window.upgrade()?.app.upgrade()
+    }
+    /// Acaba de entrar en el histórico.
+    pub fn recorded(&self) {
+        if let Some(a) = self.app().filter(|_| self.pinned.get()) {
+            a.tabs_changed()
+        }
     }
     fn update_siblings(&self) {
         let p = self.panes();
@@ -157,20 +215,10 @@ impl Tab {
             self.last_directory.replace(Some(d));
         }
         let directory = self.missing.borrow().clone().or_else(|| self.last_directory.borrow().clone());
-        SavedTab { name: self.name.borrow().clone(), color: self.color.get(), directory }
+        SavedTab { name: self.name.borrow().clone(), color: self.color.get(), directory, history: self.record.borrow().id.clone() }
     }
     pub fn automatic_title(&self) -> String {
-        let v = self.active();
-        let t = gtk::subclass::prelude::ObjectSubclassIsExt::imp(&v).title.borrow().clone();
-        if !t.is_empty() {
-            return t;
-        }
-        let dir = v.session().working_directory().map(|d| match d.strip_prefix(&home()) {
-            Some(r) if r.is_empty() || r.starts_with('/') => format!("~{r}"),
-            _ => d,
-        });
-        let parts: Vec<_> = [v.session().foreground_name(), dir].into_iter().flatten().collect();
-        if parts.is_empty() { "antTerm".into() } else { parts.join(" — ") }
+        self.active().title()
     }
     /// Actualiza título y panel Git según el panel activo.
     fn follow(&self) {
@@ -204,7 +252,7 @@ impl Tab {
     fn split(self: &Rc<Self>, d: Direction) {
         let v = self.active();
         self.splits.set_zoomed(None);
-        match TerminalView::new(v.config(), v.session().working_directory(), Some(v.font_size()), None) {
+        match TerminalView::new(v.config(), Launch { directory: v.session().working_directory(), font_size: Some(v.font_size()), ..Default::default() }) {
             Ok(n) => {
                 self.add(&n);
                 self.splits.edit(|t| t.split(v.id(), n.id(), d));
@@ -226,6 +274,8 @@ impl Tab {
         let order = self.splits.tree().map(|t| t.leaves()).unwrap_or_default();
         let at = order.iter().position(|i| *i == v.id()).unwrap_or(0);
         let was_active = *self.active.borrow() == *v;
+        let app = self.app();
+        app.iter().for_each(|a| a.recorder.close_pane(v, self));
         self.panes.borrow_mut().retain(|p| p != v);
         if was_active {
             // El foco pasa a un vecino antes de retirar el panel.
@@ -238,15 +288,21 @@ impl Tab {
         v.shutdown();
         self.splits.remove(v.id());
         self.update_siblings();
-        self.follow()
+        self.follow();
+        app.iter().for_each(|a| a.recorder.changed(self))
     }
     fn shutdown(&self) {
+        self.record.borrow_mut().stop();
         self.panel.close();
         self.panes().iter().for_each(|p| p.shutdown())
     }
     fn busy(&self) -> Vec<TerminalView> {
         self.panes().into_iter().filter(is_busy).collect()
     }
+}
+/// La carpeta, si sigue ahí.
+fn existing(d: &Option<String>) -> Option<String> {
+    d.clone().filter(|d| std::path::Path::new(d).is_dir())
 }
 fn is_busy(v: &TerminalView) -> bool {
     !gtk::subclass::prelude::ObjectSubclassIsExt::imp(v).exited.get() && v.session().is_busy()
@@ -283,11 +339,13 @@ impl Window {
         split.set_vexpand(true);
         win.set_child(Some(&outer));
         let w = Rc::new_cyclic(|me| Window {
-            win, book, bar: TabBar::new(me.clone()), split, outer, place: RefCell::default(), menu, tabs: RefCell::default(), closing: Cell::new(false), app: Rc::downgrade(app),
+            win, book, bar: TabBar::new(me.clone()), split, outer, place: RefCell::default(), menu, tabs: RefCell::default(), closing: Cell::new(false), notice: RefCell::default(), app: Rc::downgrade(app),
         });
         // Las fijadas que esperaban ventana; las que fallen siguen guardadas.
         if app.windows.borrow().is_empty() {
-            let failed: Vec<_> = app.parked.take().into_iter().filter(|s| !w.restore(s)).collect();
+            // Siguen en `parked` mientras tanto: si algo guarda la lista ahora, están todas.
+            let waiting = app.parked.borrow().clone();
+            let failed: Vec<_> = waiting.into_iter().filter(|s| !w.restore(s)).collect();
             app.parked.replace(failed);
         }
         if w.add_tab(l).is_none() && w.tabs.borrow().is_empty() {
@@ -329,6 +387,8 @@ impl Window {
             w.bar.end_rename(true);
             let tabs = w.tabs.borrow().clone();
             if let Some(a) = w.app.upgrade() {
+                // Con la última ventana termina la app.
+                a.recorder.close(&tabs, a.windows.borrow().len() == 1);
                 // Recuerda las fijadas antes de cerrar sus shells.
                 a.parked.borrow_mut().extend(tabs.iter().filter(|t| t.pinned.get()).map(|t| t.saved()));
                 a.windows.borrow_mut().retain(|x| !Rc::ptr_eq(x, &w));
@@ -414,7 +474,12 @@ impl Window {
     /// Abre una fijada guardada; si su carpeta ya no existe, en la personal.
     fn restore(self: &Rc<Self>, s: &SavedTab) -> bool {
         let Some(app) = self.app.upgrade() else { return false };
-        let directory = s.directory.clone().filter(|d| std::path::Path::new(d).is_dir());
+        if let Some(e) = s.history.as_ref().and_then(|id| app.recorder.store()?.reopenable(id)).filter(|e| !app.is_open(&e.id)) {
+            if self.open_entry(&Entry { name: s.name.clone(), color: s.color, pinned: true, ..e }).is_ok() {
+                return true;
+            }
+        }
+        let directory = existing(&s.directory);
         let found = directory.is_some();
         match Tab::new(self, app.config(), Launch { directory, ..Default::default() }) {
             Ok(t) => {
@@ -431,6 +496,37 @@ impl Window {
                 ui::alert(None, "No se pudo abrir una pestaña fijada", &format!("{e}\nSigue guardada para la próxima vez."));
                 false
             }
+        }
+    }
+    /// Vuelve a abrir una del histórico.
+    pub fn open_entry(self: &Rc<Self>, e: &Entry) -> std::io::Result<()> {
+        let app = self.app.upgrade().ok_or(std::io::ErrorKind::NotFound)?;
+        let t = Tab::reopen(self, &app, e)?;
+        self.insert(&t);
+        t.active().grab_focus();
+        t.follow();
+        Ok(())
+    }
+    pub fn show_notice(&self, n: usize) {
+        self.hide_notice();
+        let b = gtk::Box::builder().css_classes(["ant-notice"]).build();
+        let text = if n == 1 { "Reabrir la pestaña de la última vez".into() } else { format!("Reabrir las {n} pestañas de la última vez") };
+        let open = gtk::Button::builder().label(text).action_name("app.do").action_target(&"reopen_session".to_variant()).build();
+        let close = gtk::Button::builder().child(&ui::icon("close")).css_classes(["flat"]).tooltip_text("Cerrar aviso").hexpand(true).halign(gtk::Align::End).build();
+        close.update_property(&[gtk::accessible::Property::Label("Cerrar aviso")]);
+        let app = self.app.clone();
+        close.connect_clicked(move |_| app.upgrade().iter().for_each(|a| a.hide_notice()));
+        b.append(&open);
+        b.append(&close);
+        self.outer.append(&b);
+        self.notice.replace(Some(b));
+    }
+    pub fn hide_notice(&self) {
+        let Some(b) = self.notice.take() else { return };
+        let focused = GtkWindowExt::focus(&self.win).is_some_and(|f| f.is_ancestor(&b));
+        self.outer.remove(&b);
+        if focused {
+            self.focus_back()
         }
     }
     fn pins(&self) -> Vec<bool> {
@@ -471,7 +567,8 @@ impl Window {
         self.bar.reload();
         self.titles_changed();
         if let Some(a) = self.app.upgrade() {
-            a.tabs_changed()
+            a.tabs_changed();
+            self.tabs.borrow().iter().for_each(|t| a.recorder.changed(t))
         }
     }
     fn titles_changed(&self) {
@@ -540,6 +637,11 @@ impl Window {
         // Si no, el foco se queda donde estaba: en el nombre que se edita, el panel Git o el buscador.
         let refocus = self.current().is_some_and(|c| Rc::ptr_eq(&c, t)) || self.bar.is_renaming(t);
         self.bar.forget(t);
+        if let Some(a) = self.app.upgrade() {
+            // Si era la última, con ella termina la app.
+            let last = self.tabs.borrow().len() == 1 && a.windows.borrow().len() == 1;
+            a.recorder.close(std::slice::from_ref(t), last)
+        }
         t.shutdown();
         self.tabs.borrow_mut().remove(at);
         if self.tabs.borrow().is_empty() {

@@ -5,9 +5,9 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-struct Dir(PathBuf);
+pub(super) struct Dir(pub PathBuf);
 impl Dir {
-    fn new() -> Dir {
+    pub fn new() -> Dir {
         static N: AtomicU32 = AtomicU32::new(0);
         let d = std::env::temp_dir().join(format!("ant-tabs-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         std::fs::create_dir_all(&d).unwrap();
@@ -20,14 +20,14 @@ impl Drop for Dir {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-fn mode(p: &Path) -> u32 {
+pub(super) fn mode(p: &Path) -> u32 {
     std::fs::metadata(p).unwrap().permissions().mode() & 0o777
 }
 fn read(p: &Path) -> String {
     std::fs::read_to_string(p).unwrap()
 }
 fn tab(name: Option<&str>, color: Option<TabColor>, dir: Option<&str>) -> SavedTab {
-    SavedTab { name: name.map(Into::into), color, directory: dir.map(Into::into) }
+    SavedTab { name: name.map(Into::into), color, directory: dir.map(Into::into), history: None }
 }
 
 #[test]

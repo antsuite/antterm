@@ -26,19 +26,28 @@ final class TerminalTab: TerminalViewDelegate {
             lastDirectory = d
             if missing != nil, Tabs.moved(d, configured: active?.config.workingDirectory) { missing = nil }
         }
-        return SavedTab(name: name, color: color, directory: missing ?? lastDirectory)
+        return SavedTab(name: name, color: color, directory: missing ?? lastDirectory, history: historyID)
     }
 
-    init(config: Config, directory: String?, fontSize: Double? = nil) throws {
+    // Lo que lleva el histórico (`Recorder`).
+    /// Su entrada; nil si aún no se ha guardado.
+    var historyID: String?
+    var written: [Recorder.Written] = [], lastEntry: HistoryEntry?
+    var savedAt = Date.distantPast, savedBytes = 0, saveTimer: Timer?
+
+    convenience init(config: Config, directory: String?, fontSize: Double? = nil) throws {
         let first = try TerminalView(config: config, directory: directory, fontSize: fontSize)
+        self.init(config: config, panes: [first], tree: .leaf(ObjectIdentifier(first)))
+    }
+    init(config: Config, panes: [TerminalView], tree: SplitTree<ObjectIdentifier>) {
         git = GitPanelModel(pullRequests: config.gitPullRequests)
         root = SidebarLayout(main: container, side: GitPanelHost(model: git), width: config.gitPanelWidth)
-        lastDirectory = directory
         git.focusTerminal = { [weak self] in self?.focus(self?.active) }
         git.repositoryChanged = { [weak self] in self?.updatePanel() }
         root.isHidden = true
-        add(first); container.tree = .leaf(ObjectIdentifier(first))
-        active = first
+        panes.forEach(add); container.tree = tree
+        active = pane(tree.leaves[0])
+        lastDirectory = active?.directory
         restyle()
     }
 
@@ -50,7 +59,7 @@ final class TerminalTab: TerminalViewDelegate {
             git.isVisible = isShown && root.isSideVisible
         }
     }
-    func shutdown() { git.close(); panes.forEach { $0.shutdown() } }
+    func shutdown() { saveTimer?.invalidate(); git.close(); panes.forEach { $0.shutdown() } }
 
     private func add(_ v: TerminalView) { v.delegate = self; panes.append(v); container.addSubview(v) }
     private func pane(_ id: ObjectIdentifier?) -> TerminalView? { panes.first { ObjectIdentifier($0) == id } }
@@ -110,12 +119,14 @@ final class TerminalTab: TerminalViewDelegate {
         let order = container.tree?.leaves ?? []
         let at = order.firstIndex(of: ObjectIdentifier(v)) ?? 0
         let wasActive = active === v
+        AppDelegate.shared.recorder.closePane(v, of: self)
         panes.remove(at: i); v.shutdown(); v.removeFromSuperview()
         container.zoomed = nil
         container.tree = container.tree?.removing(ObjectIdentifier(v))
         container.layoutSubtreeIfNeeded()
         if wasActive { focus(pane(container.tree?.leaves[max(0, at - 1)])) }
         redrawAll()
+        AppDelegate.shared.recorder.changed(self)
     }
 
     var busyPanes: [TerminalView] { panes.filter { !$0.hasExited && $0.session.isBusy } }
@@ -157,15 +168,15 @@ final class TerminalTab: TerminalViewDelegate {
     func terminal(_ v: TerminalView, perform action: String) { active = v; AppDelegate.shared.perform(action, from: self) }
     func terminalFocused(_ v: TerminalView) { if panes.contains(where: { $0 === v }) { active = v; updateTitle(); restyle(); redrawAll(); followDirectory() } }
     func terminalExited(_ v: TerminalView) { close(v, keep: v.failedToStart) }
-    func terminalChanged(_ v: TerminalView) { if v === active { updateTitle(); restyle(); followDirectory() } }
+    func terminalChanged(_ v: TerminalView) {
+        if v === active { updateTitle(); restyle(); followDirectory() } else { _ = v.directory }
+        AppDelegate.shared.recorder.changed(self)
+        if v.session.used { AppDelegate.shared.hideNotice() }
+    }
+    func terminalCleared(_ v: TerminalView) { AppDelegate.shared.recorder.flush(self) }
     private func updateTitle() {
         guard let v = active else { return }
-        var t = v.oscTitle
-        if t.isEmpty {
-            let dir = v.session.workingDirectory.map { ($0 as NSString).abbreviatingWithTildeInPath }
-            t = [v.session.foregroundName, dir].compactMap { $0 }.joined(separator: " — ")
-        }
-        if t.isEmpty { t = "antTerm" }
+        let t = v.title
         if automaticTitle != t { automaticTitle = t; showTitle() }
         if pinned { AppDelegate.shared.tabsChanged() } // la carpeta se recuerda
     }

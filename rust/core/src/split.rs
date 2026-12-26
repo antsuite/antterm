@@ -68,8 +68,13 @@ pub struct Divider {
 
 pub const GAP: f64 = 1.0;
 use SplitTree::*;
+/// Identifica cada divisor.
+static NEXT: AtomicU64 = AtomicU64::new(1);
 
 impl SplitTree {
+    pub fn join(axis: Axis, ratio: f64, a: SplitTree, b: SplitTree) -> SplitTree {
+        Split { key: NEXT.fetch_add(1, Ordering::Relaxed), axis, ratio, a: a.into(), b: b.into() }
+    }
     pub fn leaves(&self) -> Vec<PaneId> {
         match self {
             Leaf(id) => vec![*id],
@@ -77,7 +82,6 @@ impl SplitTree {
         }
     }
     pub fn split(&mut self, target: PaneId, new: PaneId, d: Direction) {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
         match self {
             Leaf(id) if *id == target => {
                 let (first, second) = if d.backwards() { (new, target) } else { (target, new) };

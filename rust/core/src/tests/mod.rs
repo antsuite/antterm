@@ -1,7 +1,9 @@
 mod cards;
 mod git;
+mod history;
 mod layout;
 mod pty;
 mod shell;
+mod snapshot;
 mod tabs;
 mod terminal;

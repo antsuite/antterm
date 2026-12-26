@@ -17,6 +17,8 @@ public final class Session {
         public var cols = 80, rows = 24, scrollback = 10_000
         /// Tarjetas de comandos. Solo sin `command` y si el shell es compatible.
         public var cards = false
+        /// Contenido de una sesión anterior y la nota que va debajo.
+        public var restore: (text: String, note: String)?
         public init() {}
     }
 
@@ -42,6 +44,7 @@ public final class Session {
         w.bool(o.command != nil); if let c = o.command { w.strings(c) }
         w.opt(o.directory); w.pairs(Self.language.merging(o.environment) { $1 })
         w.int(o.cols); w.int(o.rows); w.int(o.scrollback); w.bool(o.cards)
+        w.bool(o.restore != nil); if let r = o.restore { w.str(r.text); w.str(r.note) }
         var error: Int32 = 0
         guard let p = ant_session_open(w.data, w.data.count, &error) else { throw SessionError.spawn(error) }
         ptr = p; pid = ant_session_pid(p)
@@ -77,6 +80,8 @@ public final class Session {
     public func paste(_ text: String) { write(withTerminal { $0.encodePaste(text) }) }
     public func resize(cols: Int, rows: Int, cellPixels: (w: Int, h: Int)) { ant_session_resize(ptr, max(1, cols), max(1, rows), max(0, cellPixels.w), max(0, cellPixels.h)) }
 
+    /// El usuario ejecutó algo.
+    public var used: Bool { ant_session_used(ptr) }
     /// Hay un programa en primer plano distinto del shell.
     public var isBusy: Bool { ant_session_busy(ptr) }
     public var workingDirectory: String? { string(ant_session_directory(ptr)) }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prueba con teclado y ratón reales en el escritorio virtual: linux/desktop.sh linux/input-test.py BINARIO CARPETA [pestanas]"""
+"""Prueba con teclado y ratón reales en el escritorio virtual: linux/desktop.sh linux/input-test.py BINARIO CARPETA [pestanas|historico]"""
 import os, re, socket, struct, subprocess as sp, sys, threading, time
 binary, out = sys.argv[1:3]
 os.makedirs(out, exist_ok=True)
@@ -120,12 +120,13 @@ def check(name, f):
 
 # Un teclado siempre conectado: al aparecer uno nuevo se perdería la primera tecla de cada orden.
 keyboard = sp.Popen(["wtype", "-s", "600000"]); pointer = Pointer(); pointer.set(600, 700); time.sleep(0.3)
-def launch(**env):
+def launch(quiet=False, **env):
     for f in ("listo", "arranque"): open(f, "w").close()
     app = sp.Popen([binary, "-d", W], stderr=open(W + "/app.log", "a"), env={**os.environ, **env})
     end = time.time() + 20  # el shell avisa cuando arranca; antes se perderían las teclas
     while read("listo") != "si" and time.time() < end: time.sleep(0.05)
     time.sleep(1)
+    if quiet: return app  # sin ejecutar nada en ella
     # sway no da el foco a un teclado virtual hasta que pulsa algo, y esas primeras teclas se pierden:
     # se repite una orden hasta que llega. Desde ahí, cualquier tecla perdida cuenta como fallo.
     end = time.time() + 15
@@ -172,7 +173,20 @@ def tabs():
     combo("alt", "1"); time.sleep(0.4)
     combo("ctrl+shift", "w"); time.sleep(0.6); shot("v-cerrar-fijada"); key("-k", "Return"); check("al cerrarla y confirmar se olvida", lambda: "/usr/share" not in state())
     app.kill(); app.wait()
+def history():
+    """Histórico, con la app terminada de golpe."""
+    app = launch(); enter("echo rastro-$((40+2)); cd /usr/share"); time.sleep(0.4); combo("ctrl+shift", "t"); time.sleep(0.8); enter("echo segunda"); time.sleep(11.5)
+    app.kill(); app.wait(); app = launch(quiet=True); shot("ha-aviso")
+    click(120, 785); time.sleep(1); shot("hb-reabiertas"); enter("pwd > ~/h1"); check("tras un kill -9, el aviso las reabre con su carpeta", lambda: read("h1") == "/usr/share")
+    combo("alt", "2"); time.sleep(0.4); enter("echo $$ > ~/h2"); combo("ctrl+shift", "f"); say("rastro-42"); time.sleep(0.4); shot("hc-contenido"); key("-k", "Escape")
+    combo("ctrl+shift", "w"); time.sleep(0.5); combo("ctrl+shift", "z"); time.sleep(1); shot("hd-ctrl-z"); enter("echo $$ > ~/h3"); check("Ctrl+Mayús+Z la devuelve, con otro shell y el foco", lambda: read("h3") not in ("", read("h2")))
+    combo("ctrl+shift", "w"); time.sleep(0.5); combo("ctrl+shift", "h"); time.sleep(0.8); shot("he-historico"); say("rastro-42"); time.sleep(0.8); shot("hf-buscar"); key("-k", "Return"); time.sleep(1)
+    enter("echo $$ > ~/h4"); check("buscar e Intro la reabre y el foco queda en el terminal", lambda: read("h4") not in ("", read("h2"), read("h3"))); shot("hg-reabierta")
+    combo("ctrl+shift", "h"); time.sleep(0.6); key("-k", "Escape"); time.sleep(0.4); enter("echo $$ > ~/h5"); check("Escape cierra el histórico y devuelve el foco", lambda: read("h5") == read("h4") != "")
+    combo("ctrl+shift", "k"); time.sleep(0.5); check("borrar la pantalla lo borra del disco", lambda: sp.run(["grep", "-rq", "rastro-42", ".local/state/antterm/history"]).returncode == 1)
+    app.kill(); app.wait()
 if sys.argv[3:] == ["pestanas"]: tabs(); finish()
+if sys.argv[3:] == ["historico"]: history(); finish()
 app = launch()
 enter("echo 'ñandú €' > texto"); check("teclea texto con acentos", lambda: read("texto") == "ñandú €")
 enter("tty > t1"); check("shell en un PTY", lambda: read("t1").startswith("/dev/pts/"))

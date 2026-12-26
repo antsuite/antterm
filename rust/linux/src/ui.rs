@@ -73,7 +73,7 @@ pub fn style(c: &Config) {
     // Franja lateral en vertical e inferior arriba.
     let tabs: String = TabColor::ALL
         .iter()
-        .map(|k| format!(".ant-tabs .tab-{0} {{ box-shadow: inset 0 -3px {1}; }} .ant-tabs.vertical .tab-{0} {{ box-shadow: inset 3px 0 {1}; }}\n", k.id(), hex(k.rgb(&theme))))
+        .map(|k| format!(".ant-tabs .tab-{0} {{ box-shadow: inset 0 -3px {1}; }} .ant-tabs.vertical .tab-{0}, .ant-history .tab-{0} {{ box-shadow: inset 3px 0 {1}; }}\n", k.id(), hex(k.rgb(&theme))))
         .collect();
     let css = format!(
         "window.antterm {{ background: transparent; color: {fg}; }}
@@ -92,6 +92,16 @@ window.antterm notebook, window.antterm notebook > stack {{ background: transpar
 .ant-tabs separator {{ background: {line}; margin: 4px 8px; min-height: 1px; min-width: 1px; }}
 {tabs}
 window.antterm paned > separator {{ background: {line}; min-width: 1px; }}
+.ant-notice {{ background: {side}; border-top: 1px solid {line}; padding: 4px 6px; font-size: 12px; }}
+.ant-notice button {{ min-height: 22px; padding: 2px 9px; }}
+window.ant-history {{ background: {bg}; }}
+.ant-history list {{ background: {side}; color: {fg}; }}
+.ant-history list > row {{ padding: 5px 10px; margin: 0 5px; border-radius: 6px; }}
+.ant-history list > row:selected {{ background-color: alpha(#3584e4, 0.35); color: {fg}; }}
+.ant-history .day {{ font-size: 11px; font-weight: 600; opacity: 0.65; padding: 10px 14px 3px; }}
+.ant-history .meta {{ font-size: 11px; opacity: 0.65; }}
+.ant-history .found {{ font-size: 11px; font-family: monospace; }}
+.ant-history textview, .ant-history textview > text {{ background: {bg}; color: {fg}; }}
 .ant-search {{ background: {field}; color: {fg}; border: 1px solid {line}; border-radius: 8px; padding: 6px 10px 6px 6px; margin: 8px; }}
 .ant-git {{ background: {side}; color: {fg}; font-size: 12px; }}
 .ant-git listview {{ background: transparent; color: {fg}; }}
@@ -432,6 +442,7 @@ pub fn explain(menu: &gtk::Widget, title: &str, text: Option<&str>) {
 pub fn main_menu(c: &Config) -> gio::Menu {
     let m = menu(c, &[
         &[("Nueva ventana", "new_window"), ("Nueva pestaña", "new_tab")],
+        &[("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history")],
         &[("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), ("Ampliar panel", "toggle_split_zoom"), ("Igualar paneles", "equalize_splits")],
         &[("Buscar…", "start_search"), ("Panel Git", "toggle_git_panel"), ("Limpiar", "clear_screen"), ("Pantalla completa", "toggle_fullscreen")],
         &[("Aumentar texto", "increase_font_size"), ("Reducir texto", "decrease_font_size"), ("Tamaño original", "reset_font_size")],

@@ -2,6 +2,7 @@
 //! Los punteros los crea y los usa solo el módulo Swift TerminalCore, que garantiza su validez.
 #![allow(clippy::missing_safety_doc)]
 mod git;
+mod history;
 mod wire;
 
 use antterm_core::cell::Cell;
@@ -163,11 +164,14 @@ pub unsafe extern "C" fn ant_term_colors(t: &Terminal, base: bool, out: *mut Ant
         foreground: c.foreground, background: c.background, cursor: c.cursor.unwrap_or(0), has_cursor: c.cursor.is_some(), palette,
     })
 }
+impl From<&AntColors> for ColorScheme {
+    fn from(c: &AntColors) -> Self {
+        ColorScheme { foreground: c.foreground, background: c.background, cursor: c.has_cursor.then_some(c.cursor), palette: c.palette.to_vec() }
+    }
+}
 #[no_mangle]
 pub extern "C" fn ant_term_set_colors(t: &mut Terminal, c: &AntColors) {
-    t.set_base_colors(ColorScheme {
-        foreground: c.foreground, background: c.background, cursor: c.has_cursor.then_some(c.cursor), palette: c.palette.to_vec(),
-    })
+    t.set_base_colors(c.into())
 }
 #[no_mangle]
 pub extern "C" fn ant_term_set_cursor(t: &mut Terminal, shape: u8, blink: bool) {
@@ -417,6 +421,19 @@ pub extern "C" fn ant_term_accessible_text(t: &Terminal) -> AntBuf {
     t.accessible_text().into_bytes().into()
 }
 
+#[no_mangle]
+pub extern "C" fn ant_term_changes(t: &Terminal) -> u64 {
+    t.changes()
+}
+#[no_mangle]
+pub extern "C" fn ant_term_snapshot(t: &Terminal) -> AntBuf {
+    t.snapshot(snapshot::MAX_LINES, snapshot::MAX_BYTES).into_bytes().into()
+}
+#[no_mangle]
+pub extern "C" fn ant_term_last_command(t: &Terminal) -> AntBuf {
+    t.last_command().map(str::to_string).into()
+}
+
 type OnEvent = extern "C" fn(*mut c_void, u8, *const u8, usize);
 fn deliver(e: Event, ctx: *mut c_void, f: OnEvent) {
     let (kind, s) = match e {
@@ -512,6 +529,7 @@ pub unsafe extern "C" fn ant_session_open(p: *const u8, n: usize, error: *mut i3
     let o = SessionOptions {
         command: r.opt(|r| r.list(Reader::str)), directory: r.opt(Reader::str), environment: r.list(|r| (r.str(), r.str())).into_iter().collect(),
         cols: r.size(), rows: r.size(), scrollback: r.size(), cards: r.bool(),
+        restore: r.opt(|r| (r.str(), r.str())),
     };
     match Session::open(o, |_| {}) {
         Ok(s) => Arc::into_raw(s),
@@ -531,6 +549,10 @@ pub unsafe extern "C" fn ant_session_run(s: *const Session, h: AntHandler) -> bo
 #[no_mangle]
 pub unsafe extern "C" fn ant_session_free(s: *const Session) {
     drop(Arc::from_raw(s))
+}
+#[no_mangle]
+pub extern "C" fn ant_session_used(s: &Session) -> bool {
+    s.used()
 }
 #[no_mangle]
 pub extern "C" fn ant_session_pid(s: &Session) -> i32 {
@@ -597,10 +619,10 @@ fn write_config(c: &Config) -> AntBuf {
     for v in [c.font_size, c.padding_x, c.padding_y, c.cell_height_adjust, c.background_opacity, c.unfocused_split_opacity, c.git_panel_width, c.tab_bar_width] {
         w.real(v)
     }
-    for v in [c.cursor_style as usize, c.scrollback_lines, c.window_cols, c.window_rows] {
+    for v in [c.cursor_style as usize, c.scrollback_lines, c.window_cols, c.window_rows, c.tab_history_days, c.tab_history_size] {
         w.int(v)
     }
-    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards] {
+    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards, c.tab_history] {
         w.bool(v)
     }
     w.str(&c.option_as_alt);
@@ -672,7 +694,8 @@ pub extern "C" fn ant_tabs_load() -> AntBuf {
     w.list(tabs::load(&tabs::state_path()).iter(), |w, t| {
         w.opt(t.name.as_ref(), |w, s| w.str(s));
         w.opt(t.color, |w, c| w.str(c.id()));
-        w.opt(t.directory.as_ref(), |w, s| w.str(s))
+        w.opt(t.directory.as_ref(), |w, s| w.str(s));
+        w.opt(t.history.as_ref(), |w, s| w.str(s))
     });
     w.0.into()
 }
@@ -683,6 +706,7 @@ pub unsafe extern "C" fn ant_tabs_save(p: *const u8, n: usize) -> AntBuf {
         name: r.opt(|r| r.str()),
         color: r.opt(|r| r.str()).and_then(|c| TabColor::parse(&c)),
         directory: r.opt(|r| r.str()),
+        history: r.opt(|r| r.str()),
     });
     tabs::save(&tabs::state_path(), &list).err().into()
 }

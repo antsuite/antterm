@@ -128,12 +128,13 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     }
     func setColor(_ t: TerminalTab, _ c: TabColor?) { t.color = c; changed() }
     func rename(_ t: TerminalTab, _ s: String) { t.name = Tabs.cleanName(s); changed() }
-    private func changed() { refreshBar(); AppDelegate.shared.tabsChanged() }
+    private func changed() { refreshBar(); AppDelegate.shared.tabsChanged(); tabs.forEach(AppDelegate.shared.recorder.changed) }
 
     /// Cierra la pestaña sin preguntar. Si estaba fijada, se olvida, salvo que `keep` la deje para la próxima vez.
     func remove(_ t: TerminalTab, keep: Bool = false) {
         guard let i = tabs.firstIndex(where: { $0 === t }) else { return }
         if bar.renaming === t { bar.endRename(save: false) }
+        AppDelegate.shared.recorder.close([t])
         tabs.remove(at: i)
         if keep, t.pinned { AppDelegate.shared.park(t.saved) }
         t.shutdown()

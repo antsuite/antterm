@@ -42,6 +42,13 @@
 # Ancho inicial de la barra vertical, de 120 a 400
 # tab-bar-width = 200
 
+# Histórico: guarda las pestañas cerradas con su contenido, sin cifrar y solo legible por ti, para volver a abrirlas.
+# Con false deja de guardar y borra lo guardado de las pestañas abiertas.
+# tab-history = true
+# Días que se conservan (1 a 365) y MB que pueden ocupar en total (10 a 10000)
+# tab-history-days = 30
+# tab-history-size = 500
+
 # git-panel: auto (aparece al entrar en un repositorio) o hidden (solo con Ctrl+Mayús+G)
 # git-panel = auto
 # git-panel-width = 360

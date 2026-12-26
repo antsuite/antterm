@@ -23,10 +23,12 @@ pub struct SessionOptions {
     pub scrollback: usize,
     /// Tarjetas de comandos. Solo sin `command` y si el shell es compatible.
     pub cards: bool,
+    /// Contenido de una sesión anterior y la nota que va debajo.
+    pub restore: Option<(String, String)>,
 }
 impl Default for SessionOptions {
     fn default() -> Self {
-        SessionOptions { command: None, directory: None, environment: HashMap::new(), cols: 80, rows: 24, scrollback: 10_000, cards: false }
+        SessionOptions { command: None, directory: None, environment: HashMap::new(), cols: 80, rows: 24, scrollback: 10_000, cards: false, restore: None }
     }
 }
 
@@ -46,9 +48,10 @@ pub struct Session {
     /// true cuando el proceso ya se recogió y su pid puede reutilizarse.
     reaped: Mutex<bool>,
     closed: AtomicBool,
+    used: AtomicBool,
     writer: Mutex<Option<Sender<Vec<u8>>>>,
     /// Lo pendiente de escribir, hasta que `run` lanza el hilo que lo envía.
-    queue: Mutex<Option<Receiver<Vec<u8>>>>,
+    pending: Mutex<Option<Receiver<Vec<u8>>>>,
 }
 
 pub fn home() -> String {
@@ -158,6 +161,10 @@ impl Session {
     pub fn open(o: SessionOptions, configure: impl FnOnce(&mut Terminal)) -> io::Result<Arc<Session>> {
         let mut terminal = Terminal::new(o.cols, o.rows, o.scrollback);
         configure(&mut terminal);
+        // Antes de las tarjetas: lo anterior queda fuera de ellas.
+        if let Some((text, note)) = &o.restore {
+            terminal.restore(text, note)
+        }
 
         // Sin comando: shell de inicio de sesión (argv[0] con guion).
         let shell = login_shell();
@@ -182,8 +189,8 @@ impl Session {
         let (tx, rx) = channel::<Vec<u8>>();
         Ok(Arc::new(Session {
             terminal: Mutex::new(terminal), waiting: AtomicUsize::new(0), fd, pid, reaped: Mutex::new(false),
-            closed: AtomicBool::new(false), writer: Mutex::new(Some(tx)),
-            queue: Mutex::new(Some(rx)),
+            closed: AtomicBool::new(false), used: AtomicBool::new(false), writer: Mutex::new(Some(tx)),
+            pending: Mutex::new(Some(rx)),
         }))
     }
 
@@ -195,7 +202,7 @@ impl Session {
     pub(crate) fn run_with(
         self: &Arc<Self>, handler: impl SessionHandler, lookup: impl Fn(&Path) -> Option<String> + Send + 'static,
     ) -> io::Result<()> {
-        let rx = self.queue.lock().unwrap().take().ok_or(io::ErrorKind::AlreadyExists)?;
+        let rx = self.pending.lock().unwrap().take().ok_or(io::ErrorKind::AlreadyExists)?;
         // En Linux un proceso en segundo plano puede retener el PTY tras salir el shell:
         // el lector termina cuando este hilo avisa, sin esperar a un EOF que quizá no llegue.
         let (exit_r, exit_w) = pipe()?;
@@ -296,7 +303,7 @@ impl Session {
                 (t.take_events(), t.take_responses(), t.take_lookups(), t.is_running())
             };
             check = running;
-            self.write(responses);
+            self.queue(responses);
             branches.request(lookups);
             for e in events {
                 h.event(e)
@@ -326,7 +333,19 @@ impl Session {
         }
     }
 
+    /// Envía lo que hace el usuario.
     pub fn write(&self, bytes: Vec<u8>) {
+        // Intro; en el protocolo Kitty puede ir como tecla.
+        if bytes.contains(&b'\r') || bytes.starts_with(b"\x1b[13u") {
+            self.used.store(true, Ordering::Relaxed)
+        }
+        self.queue(bytes)
+    }
+    /// El usuario ejecutó algo.
+    pub fn used(&self) -> bool {
+        self.used.load(Ordering::Relaxed)
+    }
+    fn queue(&self, bytes: Vec<u8>) {
         if !bytes.is_empty() {
             if let Some(tx) = &*self.writer.lock().unwrap() {
                 let _ = tx.send(bytes);
@@ -364,7 +383,7 @@ impl Session {
         });
         let ws = winsize(rows, cols, cell);
         unsafe { libc::ioctl(self.fd.as_raw_fd(), libc::TIOCSWINSZ as _, &ws) };
-        self.write(out)
+        self.queue(out)
     }
 
     fn foreground(&self) -> Option<libc::pid_t> {
