@@ -442,12 +442,52 @@ private func hist(_ t: Terminal) -> [String] {
         let dir = NSTemporaryDirectory() + "ant-tabs-swift-\(getpid())", old = getenv("XDG_STATE_HOME").map { String(cString: $0) }
         setenv("XDG_STATE_HOME", dir, 1)
         defer { if let old { setenv("XDG_STATE_HOME", old, 1) } else { unsetenv("XDG_STATE_HOME") }; try? FileManager.default.removeItem(atPath: dir) }
-        let tabs = [SavedTab(name: "a\tb", color: TabColor("blue"), directory: "/tmp"), SavedTab(name: nil, color: nil, directory: nil)]
+        let tabs = [SavedTab(name: "a\tb", color: TabColor("blue"), directory: "/tmp", history: "1a-2"), SavedTab(name: nil, color: nil, directory: nil)]
         #expect(Tabs.load().isEmpty && Tabs.save(tabs) == nil && Tabs.load() == tabs)
         let path = dir + "/config"
         #expect(Config.save("tab-position", "left", template: "# hola\n", to: path) == nil)
         #expect(try String(contentsOfFile: path, encoding: .utf8) == "# hola\ntab-position = left\n")
         #expect(Config.save("tab-position", "left", template: "", to: "/dev/null/x") != nil)
+    }
+}
+
+@Suite struct HistoryTests {
+    @Test func settings() {
+        #expect(Config().tabHistory && Config().tabHistoryDays == 30 && Config().tabHistorySize == 500 && Config().commandCards && Config().windowRows == 30)
+        let c = Config.parse("tab-history = false\ntab-history-days = 7\ntab-history-size = 50")
+        #expect(!c.tabHistory && c.tabHistoryDays == 7 && c.tabHistorySize == 50 && c.errors.isEmpty)
+    }
+    @Test func storeKeepsWhatASessionShowed() throws {
+        let dir = NSTemporaryDirectory() + "ant-history-swift-\(getpid())"
+        let store = try HistoryStore(directory: dir)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let panes = SavedPanes.split(axis: .horizontal, ratio: 0.3, a: .one(0), b: .split(axis: .vertical, ratio: 0.6, a: .one(2), b: .one(1)))
+        var e = HistoryEntry(id: store.newID(), title: "zsh", name: "a\tb", color: TabColor("red"), pinned: true, layout: panes,
+                             panes: [SavedPane(directory: "/x", command: "ls"), SavedPane(directory: nil, command: nil), SavedPane(directory: "/y", command: nil)],
+                             updated: 1000, closed: nil, group: "a", order: 2, byApp: false)
+        #expect(store.save(e, ["\u{1b}[31mrojo\u{1b}[0m\r\n", "", "dos"]) == nil)
+        #expect(store.get(e.id) == e && store.closed().isEmpty)
+        e.closed = 2000
+        #expect(store.save(e, [nil, "uno", nil]) == nil)
+        #expect(store.closed() == [e] && store.lastGroup() == [e] && store.lastSession().isEmpty)
+        #expect(store.text(e.id, 1) == "uno" && store.text(e.id, 2) == "dos" && store.text(e.id, 3) == nil && store.get("../x") == nil)
+        #expect(store.find(e.id, "ROJ") == "rojo" && store.find(e.id, "nada") == nil)
+        let runs = HistoryRun.runs(store.text(e.id, 0)!, colors: Terminal().colors, lastLines: 5)
+        #expect(runs.count == 1 && runs[0].text == "rojo" && runs[0].fg == Terminal().colors.palette[1] && runs[0].bg == nil)
+
+        var o = Session.Options(); o.command = ["/bin/sh", "-c", "read x; echo fin"]; o.restore = (store.text(e.id, 0)!, "nota")
+        let s = try Session(o); s.start(); defer { s.terminate() }
+        #expect(s.withTerminal { $0.screenText.hasPrefix("rojo\n── nota ──") && $0.snapshot().hasPrefix("\u{1b}[") && $0.lastCommand == nil })
+        let n = s.withTerminal { $0.changes }
+        #expect(!s.used)
+        s.write("\r"); usleep(300_000)
+        #expect(s.used && s.withTerminal { $0.changes } > n)
+
+        store.prune(days: 30, megabytes: 500) // cerrada en 1970
+        #expect(store.closed().isEmpty && store.delete(e.id) == nil && store.clear() == nil)
+        #expect(HistoryDate.day(HistoryDate.now) == "Hoy" && HistoryDate.note(HistoryDate.now).hasPrefix("Sesión anterior · ") && HistoryDate.time(0).contains(":"))
+        #expect(HistoryStore.wait(bytes: 1_000_000) == 20)
+        #expect(throws: (any Error).self) { try HistoryStore(directory: "/dev/null/x") }
     }
 }
 

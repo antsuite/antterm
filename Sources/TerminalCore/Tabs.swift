@@ -1,7 +1,7 @@
 import AntBridge
 
 /// Uno de los ocho colores de pestaña; el tono lo pone el tema.
-public struct TabColor: Hashable {
+public struct TabColor: Hashable, Sendable {
     public let id: String, label: String
     public static let all: [TabColor] = {
         var r = Reader(ant_tab_colors())
@@ -17,7 +17,11 @@ public struct TabColor: Hashable {
 /// Lo que se recuerda de una pestaña fijada.
 public struct SavedTab: Equatable {
     public var name: String?, color: TabColor?, directory: String?
-    public init(name: String?, color: TabColor?, directory: String?) { self.name = name; self.color = color; self.directory = directory }
+    /// Su entrada en el histórico: de ahí sale el contenido.
+    public var history: String?
+    public init(name: String?, color: TabColor?, directory: String?, history: String? = nil) {
+        self.name = name; self.color = color; self.directory = directory; self.history = history
+    }
 }
 
 public enum Tabs {
@@ -34,12 +38,12 @@ public enum Tabs {
     }
     public static func load() -> [SavedTab] {
         var r = Reader(ant_tabs_load())
-        return r.list { SavedTab(name: $0.text(), color: $0.text().flatMap { TabColor($0) }, directory: $0.text()) }
+        return r.list { SavedTab(name: $0.text(), color: $0.text().flatMap { TabColor($0) }, directory: $0.text(), history: $0.text()) }
     }
     /// Devuelve el error, si lo hay.
     public static func save(_ tabs: [SavedTab]) -> String? {
         var w = Writer()
-        w.list(tabs) { $0.opt($1.name); $0.opt($1.color?.id); $0.opt($1.directory) }
+        w.list(tabs) { $0.opt($1.name); $0.opt($1.color?.id); $0.opt($1.directory); $0.opt($1.history) }
         return string(w.data.withUnsafeBufferPointer { ant_tabs_save($0.baseAddress, $0.count) })
     }
 }

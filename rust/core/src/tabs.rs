@@ -45,7 +45,6 @@ pub fn place(pinned: &[bool], from: usize, to: usize) -> usize {
     if pinned.get(from) == Some(&true) { to.min(first) } else { to.max(first).min(last) }
 }
 
-/// Nombre en una línea, sin controles y de 100 caracteres como mucho. None: título automático.
 /// Si la carpeta actual dice algo: falso mientras el shell siga donde cayó por no existir la suya.
 /// Antes de arrancar el shell, su proceso está aún en la carpeta de la app.
 pub fn moved(now: &str, configured: Option<&str>) -> bool {
@@ -54,6 +53,7 @@ pub fn moved(now: &str, configured: Option<&str>) -> bool {
     let now = real(now);
     now != real(&crate::session::home()) && Some(&now) != app.as_ref() && configured.is_none_or(|d| now != real(d))
 }
+/// Nombre en una línea, sin controles y de 100 caracteres como mucho. None: título automático.
 pub fn clean_name(s: &str) -> Option<String> {
     let words: Vec<_> = s.split(|c: char| c.is_control() || c.is_whitespace()).filter(|w| !w.is_empty()).collect();
     let name: String = words.join(" ").chars().take(100).collect();
@@ -67,16 +67,18 @@ pub struct SavedTab {
     pub name: Option<String>,
     pub color: Option<TabColor>,
     pub directory: Option<String>,
+    /// Su entrada en el histórico: de ahí sale el contenido.
+    pub history: Option<String>,
 }
 
 pub fn state_path() -> PathBuf {
     let base = std::env::var("XDG_STATE_HOME").ok().filter(|v| v.starts_with('/')).unwrap_or_else(|| home() + "/.local/state");
     PathBuf::from(base).join("antterm/tabs")
 }
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n").replace('\r', "\\r")
 }
-fn field(s: &str) -> Option<String> {
+pub(crate) fn field(s: &str) -> Option<String> {
     (!s.is_empty()).then(|| crate::config::unescape(s))
 }
 /// Las líneas dañadas se saltan.
@@ -86,7 +88,8 @@ pub fn load(path: &Path) -> Vec<SavedTab> {
         let mut f = l.split('\t');
         let (color, name, directory) = (f.next()?, f.next()?, f.next()?);
         let color = if color.is_empty() { None } else { Some(TabColor::parse(color)?) };
-        f.next().is_none().then(|| SavedTab { name: field(name), color, directory: field(directory) })
+        let history = f.next().filter(|h| crate::history::valid(h)).map(Into::into);
+        f.next().is_none().then(|| SavedTab { name: field(name), color, directory: field(directory), history })
     };
     String::from_utf8_lossy(&data).lines().filter(|l| !l.starts_with('#')).filter_map(line).collect()
 }
@@ -94,7 +97,11 @@ pub fn save(path: &Path, tabs: &[SavedTab]) -> Result<(), String> {
     let mut s = String::from("# antTerm: pestañas fijadas\n");
     for t in tabs {
         let text = |v: &Option<String>| v.as_deref().map(escape).unwrap_or_default();
-        s += &format!("{}\t{}\t{}\n", t.color.map_or("", |c| c.id()), text(&t.name), text(&t.directory))
+        s += &format!("{}\t{}\t{}\n", t.color.map_or("", |c| c.id()), text(&t.name), text(&t.directory));
+        if let Some(h) = &t.history {
+            s.pop();
+            s += &format!("\t{h}\n")
+        }
     }
     replace(path, s.as_bytes(), 0o600)
 }

@@ -42,7 +42,7 @@ La firma es ad hoc: sirve para este Mac, no para distribuir la app. Los scripts 
 - **Unicode:** caracteres anchos, acentos combinados, emoji ZWJ, banderas y tonos de piel. Marcos, bloques, braille y Powerline se dibujan a medida.
 - **Programas interactivos:** ratón (X10, 1000/1002/1003, SGR, píxeles), pegado delimitado, foco, salida sincronizada, protocolo de teclado Kitty (parcial), hipervínculos OSC 8, colores OSC 4/10/11/12 y copia OSC 52.
 - **Historial:** 10 000 líneas por defecto, recomposición al cambiar el ancho y búsqueda.
-- **Interfaz:** ventanas, [pestañas](#pestañas) que se fijan, colorean y renombran, divisiones anidadas y redimensionables, ampliar panel, arrastrar archivos, copiar/pegar, selección por palabra, línea o rectángulo (⌥).
+- **Interfaz:** ventanas, [pestañas](#pestañas) que se fijan, colorean y renombran, [histórico](#histórico) para reabrir lo cerrado, divisiones anidadas y redimensionables, ampliar panel, arrastrar archivos, copiar/pegar, selección por palabra, línea o rectángulo (⌥).
 
 ### Tarjetas de comandos
 
@@ -98,7 +98,21 @@ La barra va arriba, a la izquierda o a la derecha: Visualización ▸ Pestañas,
 - **Color y fijar:** clic derecho en la pestaña, o el menú Ventana. Los ocho colores salen del tema.
 - **Orden:** arrastrando. Las fijadas van siempre primero.
 
-Las fijadas vuelven al abrir antTerm, con su nombre, su color y un shell nuevo en su carpeta. Cerrar la ventana o la app no las olvida; soltarlas, cerrar la pestaña (pide confirmación) o terminar su shell, sí. Si su carpeta no está (un disco sin montar), el shell se abre en `working-directory` o en la personal y se sigue recordando la original hasta que te muevas a otra. Si su shell falla al abrir, sigue guardada. Se guardan en `~/.local/state/antterm/tabs`, o en `$XDG_STATE_HOME/antterm/tabs`.
+Las fijadas vuelven al abrir antTerm, con su nombre, su color, sus divisiones, el contenido que tenían ([histórico](#histórico)) y un shell nuevo en su carpeta. Cerrar la ventana o la app no las olvida; soltarlas, cerrar la pestaña (pide confirmación) o terminar su shell, sí. Si su carpeta no está (un disco sin montar), el shell se abre en `working-directory` o en la personal y se sigue recordando la original hasta que te muevas a otra. Si su shell falla al abrir, sigue guardada. Se guardan en `~/.local/state/antterm/tabs`, o en `$XDG_STATE_HOME/antterm/tabs`.
+
+### Histórico
+
+Como el de un navegador: las pestañas que cierras, a propósito o por error, se pueden volver a abrir durante un mes con lo que se veía en ellas.
+
+- **Reabrir la última:** ⌘⇧T (Ctrl+Mayús+Z en Linux). Repetido, sigue hacia atrás. Lo que se cerró a la vez, como una ventana entera, vuelve junto.
+- **Verlo todo:** ⌘Y (Ctrl+Mayús+H en Linux). Lista por días con vista previa; el buscador mira en nombres, carpetas, comandos y contenido. Intro o doble clic reabre la elegida.
+- **Al volver a abrir antTerm,** un aviso ofrece las pestañas de la última vez, también tras un cuelgue. Después sigue en el menú: «Reabrir las de la última vez».
+
+Vuelven el nombre, el color, las divisiones y el texto con sus colores; debajo, una línea con la fecha y un shell nuevo en la misma carpeta. No se ejecuta nada: los programas que hubiera en marcha no vuelven, y las tarjetas anteriores se ven como texto normal. Las pestañas en las que no se ejecutó nada no se guardan.
+
+**Privacidad.** El contenido se guarda en `~/.local/state/antterm/history` (o `$XDG_STATE_HOME/antterm/history`), legible solo por tu usuario pero **sin cifrar**: incluye todo lo que salió en pantalla, también claves si las hubo. Limpiar la pantalla (⌘K, Ctrl+Mayús+K en Linux) lo borra también del disco; en la ventana del histórico se borra una pestaña o todas. Con `tab-history = false` no se guarda nada y se borra lo guardado de las pestañas abiertas; las fijadas vuelven entonces sin contenido.
+
+Por panel se guardan las últimas 10.000 líneas, hasta 4 MB, diez segundos después de un cambio (más espaciado si no para de escribir) y al cerrar. Lo cerrado se conserva 30 días y hasta 500 MB: `tab-history-days` y `tab-history-size`.
 
 Elegir la posición en el menú cambia solo esa línea de tu configuración. Si el archivo es de solo lectura, se aplica en esa sesión y te avisa. Las acciones `rename_tab`, `toggle_tab_pin`, `tab_color:red` (o `none`) y `tab_position:left` no tienen atajo; puedes ponérselo:
 
@@ -125,6 +139,7 @@ Fetch, pull, push y la creación de PR solo ocurren si los pides. La única cons
 | Ventana / pestaña nueva | ⌘N / ⌘T |
 | Dividir a la derecha / abajo | ⌘D / ⌘⇧D |
 | Cerrar panel / pestaña / ventana | ⌘W / ⌘⌥W / ⌘⇧W |
+| Reabrir pestaña cerrada / histórico | ⌘⇧T / ⌘Y |
 | Cambiar de pestaña | ⌃Tab, ⌃⇧Tab, ⌘1…⌘8, ⌘9 (última) |
 | Moverse entre paneles | ⌘⌥ flechas |
 | Redimensionar / igualar / ampliar panel | ⌘⌃ flechas / ⌘⌃0 / ⌘⇧↩ |
@@ -183,13 +198,13 @@ El panel Git ejecuta el `git` instalado en una cola aparte, sin pasar por un she
 Tools/test.sh
 ```
 
-Primero pasa las 220 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 89 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Catorce de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 244 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 91 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Quince de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 276 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 362 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Última medición de referencia (M3 Pro): `seq 1 400000` en 0,5 s. Preparar un fotograma de 100×60 con 10 tarjetas cuesta 0,026 ms de CPU con líneas cortas, como las de `seq`, y de 0,045 a 0,050 ms con líneas largas, como las de `ls -l`. No se ha comparado con Ghostty.
 
@@ -201,7 +216,7 @@ Ghostty es mucho más maduro, completo y probado. antTerm no tiene:
 - imágenes (Kitty, Sixel, iTerm2);
 - integración con `sudo` y `ssh`, ni mover el cursor del prompt con un clic. Al cambiar el ancho, un prompt largo puede dejar restos;
 - plegar tarjetas, avisar cuando acaba un comando largo ni guardarlas al cerrar;
-- terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, paleta de comandos, inspector, AppleScript, notificaciones de escritorio, entrada segura de teclado ni restauración de sesiones;
+- terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, paleta de comandos, inspector, AppleScript, notificaciones de escritorio, entrada segura de teclado ni revivir los programas de una sesión anterior;
 - catálogo de temas (solo hay tres), desenfoque de fondo, actualizaciones ni notarización;
 - versión para Windows.
 
@@ -212,14 +227,14 @@ Además:
 - OSC 52 permite copiar, pero no leer el portapapeles.
 - Los atajos con `[` y `]` no son accesibles en algunos teclados, como el español; usa ⌃Tab y ⌘⌥ flechas o reasígnalos.
 - El panel Git no prepara fragmentos sueltos de un archivo, no edita conflictos ni hace rebase interactivo, y no gestiona submódulos. Las claves SSH con contraseña deben estar en el agente. Un filtro `clean` definido en `.git/config` sí puede ejecutarse al leer el estado, como con `git status`.
-- De una pestaña fijada no vuelven los programas ni las divisiones. Las pestañas no se pueden sacar a otra ventana. Con dos copias de la app abiertas a la vez, vale lo último que guarde cualquiera de ellas.
+- Las pestañas no se pueden sacar a otra ventana. Con dos copias de la app abiertas a la vez, de las fijadas vale lo último que guarde cualquiera de ellas.
 - El panel sigue el directorio del shell, no el de programas o sesiones SSH que ejecutes dentro.
 - El árbol de divisiones es lo único del motor que sigue escrito dos veces (Swift y Rust): en cada sistema organiza vistas de su propia interfaz.
 - La búsqueda y la recomposición recorren todo el historial: con límites muy altos se notarán.
 
 ## antTerm en Linux
 
-Una app GTK 4 sobre el mismo motor: mismas funciones, con las [pestañas](#pestañas) (en el menú de la ventana y con clic derecho), las [tarjetas de comandos](#tarjetas-de-comandos), mismo panel Git y el mismo formato de configuración.
+Una app GTK 4 sobre el mismo motor: mismas funciones, con las [pestañas](#pestañas) y el [histórico](#histórico) (en el menú de la ventana y con clic derecho), las [tarjetas de comandos](#tarjetas-de-comandos), mismo panel Git y el mismo formato de configuración.
 
 ### Compilar e instalar
 
@@ -264,6 +279,7 @@ El nombre `antterm` debe figurar también en los argumentos de `outputs`. Con un
 | Ventana / pestaña nueva | Ctrl+Mayús+N / Ctrl+Mayús+T |
 | Dividir a la derecha / abajo | Ctrl+Mayús+O / Ctrl+Mayús+E |
 | Cerrar panel / salir | Ctrl+Mayús+W / Ctrl+Mayús+Q |
+| Reabrir pestaña cerrada / histórico | Ctrl+Mayús+Z / Ctrl+Mayús+H |
 | Cambiar de pestaña | Ctrl+Tab, Ctrl+Mayús+Tab, Alt+1…Alt+8, Alt+9 (última) |
 | Moverse entre paneles | Ctrl+Alt+flechas |
 | Redimensionar / igualar / ampliar panel | Ctrl+Alt+Mayús+flechas / Ctrl+Alt+0 / Ctrl+Mayús+Intro |
@@ -298,9 +314,9 @@ Tools/test-linux.sh
 
 Necesita Podman. La primera vez crea una imagen a partir de `rust:slim` con paquetes de Debian ([linux/Containerfile](linux/Containerfile)). Ejecuta tres grupos y guarda capturas en `build/pruebas-linux`:
 
-- **Motor:** 221 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
-- **App por dentro:** 425 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, divisiones y panel Git, con repositorios temporales y un `gh` simulado.
-- **Teclado y ratón:** 122 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
+- **Motor:** 255 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
+- **App por dentro:** 509 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, divisiones y panel Git, con repositorios temporales y un `gh` simulado.
+- **Teclado y ratón:** 127 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
 
 Para construir el paquete Nix en un contenedor y pasar los dos últimos grupos con el resultado (capturas en `build/pruebas-nix`):
 

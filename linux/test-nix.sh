@@ -19,4 +19,5 @@ cd /src
 bash linux/desktop.sh timeout 240 /nix/antterm-result/bin/antterm --smoke-test $out/interna > /tmp/1.log 2>&1 & a=\$!
 FONTCONFIG_FILE=/tmp/fonts.conf bash linux/desktop.sh timeout 240 python3 linux/input-test.py /nix/antterm-result/bin/antterm $out/entrada > /tmp/2.log 2>&1 & b=\$!
 FONTCONFIG_FILE=/tmp/fonts.conf bash linux/desktop.sh timeout 240 python3 linux/input-test.py /nix/antterm-result/bin/antterm $out/entrada pestanas > /tmp/3.log 2>&1 & c=\$!
-bad=0; wait \$a || bad=1; wait \$b || bad=1; wait \$c || bad=1; cat /tmp/1.log /tmp/2.log /tmp/3.log; exit \$bad"
+FONTCONFIG_FILE=/tmp/fonts.conf bash linux/desktop.sh timeout 240 python3 linux/input-test.py /nix/antterm-result/bin/antterm $out/entrada historico > /tmp/4.log 2>&1 & d=\$!
+bad=0; wait \$a || bad=1; wait \$b || bad=1; wait \$c || bad=1; wait \$d || bad=1; cat /tmp/1.log /tmp/2.log /tmp/3.log /tmp/4.log; exit \$bad"

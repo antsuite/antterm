@@ -13,6 +13,8 @@ final class TabLayout: NSView {
     var needsBar = false { didSet { if needsBar != oldValue { bar.isHidden = !needsBar; needsLayout = true; needsDisplay = true } } }
     var dividerColor = NSColor.separatorColor { didSet { if dividerColor != oldValue { needsDisplay = true } } }
     private var dragging = false
+    /// Aviso al pie, encima de nada: el terminal le deja sitio.
+    var notice: SessionNotice? { didSet { oldValue?.removeFromSuperview(); if let notice { addSubview(notice) }; needsLayout = true } }
 
     init(bar: TabBar, position: TabPosition, width: CGFloat) {
         self.bar = bar; self.position = position; self.width = width
@@ -44,6 +46,11 @@ final class TabLayout: NSView {
         case .right:
             bar.frame = NSRect(x: b.width - max(0, s.width - 1), y: 0, width: max(0, s.width - 1), height: b.height)
             pages.frame = NSRect(x: 0, y: 0, width: max(0, b.width - s.width), height: b.height)
+        }
+        if let notice {
+            let h = min(SessionNotice.height, pages.frame.height)
+            pages.frame.size.height -= h
+            notice.frame = NSRect(x: pages.frame.minX, y: pages.frame.maxY, width: pages.frame.width, height: h)
         }
         if let c = current, c.frame != pages.bounds { c.frame = pages.bounds }
         window?.invalidateCursorRects(for: self)

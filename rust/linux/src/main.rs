@@ -3,7 +3,9 @@ extern crate gtk4 as gtk;
 
 mod boxes;
 mod draw;
+mod history;
 mod panel;
+mod recorder;
 mod smoke;
 mod split;
 mod tabbar;
@@ -11,10 +13,13 @@ mod ui;
 mod view;
 mod window;
 
+use antterm_core::history::Entry;
 use antterm_core::{git, tabs, Config, SavedTab, VERSION};
 use gtk::{gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use history::History;
+use recorder::Recorder;
 use window::{Launch, Window};
 
 pub struct App {
@@ -25,6 +30,10 @@ pub struct App {
     pub parked: RefCell<Vec<SavedTab>>,
     stored: RefCell<Vec<SavedTab>>,
     warned: Cell<bool>,
+    pub recorder: Rc<Recorder>,
+    pub history: RefCell<Option<Rc<History>>>,
+    /// Las que había abiertas al acabar la vez anterior.
+    last_session: RefCell<Vec<String>>,
 }
 impl App {
     pub fn config(&self) -> Rc<Config> {
@@ -37,7 +46,7 @@ impl App {
     /// Carpeta y tamaño de letra del panel activo, para abrir otro igual.
     fn like_current(&self) -> Launch {
         let v = self.current().and_then(|w| w.current()).map(|t| t.active());
-        Launch { directory: v.as_ref().and_then(|v| v.session().working_directory()), font_size: v.map(|v| v.font_size()), command: None }
+        Launch { directory: v.as_ref().and_then(|v| v.session().working_directory()), font_size: v.map(|v| v.font_size()), ..Default::default() }
     }
     pub fn perform(self: &Rc<Self>, action: &str) {
         let (name, arg) = action.split_once(':').unwrap_or((action, ""));
@@ -45,6 +54,9 @@ impl App {
             "new_window" => drop(Window::new(self, self.like_current())),
             "new_tab" => self.tab(self.like_current()),
             "quit" => self.quit(),
+            "reopen_tab" => self.reopen(self.recorder.store().map(|s| s.last_group()).unwrap_or_default(), None),
+            "reopen_session" => self.reopen(self.remaining(), None),
+            "show_history" => self.show_history(),
             "open_config" => self.open_config(),
             "reload_config" => self.reload(Config::load()),
             "tab_position" => self.set_tab_position(arg),
@@ -68,6 +80,76 @@ impl App {
             }
         }
     }
+    // --- Histórico
+
+    pub fn start_history(&self) {
+        self.recorder.apply(&self.config(), &self.all_tabs());
+        self.last_session.replace(self.recorder.store().map(|s| s.last_session().into_iter().map(|e| e.id).collect()).unwrap_or_default());
+        self.warn_history()
+    }
+    fn all_tabs(&self) -> Vec<Rc<window::Tab>> {
+        self.windows.borrow().iter().flat_map(|w| w.tabs.borrow().clone()).collect()
+    }
+    pub fn is_open(&self, id: &str) -> bool {
+        self.all_tabs().iter().any(|t| t.record.borrow().id.as_deref() == Some(id))
+    }
+    pub fn warn_history(&self) {
+        // Al arrancar aún no hay ventana sobre la que avisar.
+        if let Some(e) = self.current().and_then(|_| self.recorder.error()) {
+            self.alert("No se pudo guardar el histórico", &format!("{e}\nantTerm sigue funcionando sin él."))
+        }
+    }
+    fn remaining(&self) -> Vec<Entry> {
+        let Some(s) = self.recorder.store() else { return vec![] };
+        self.last_session.borrow().iter().filter(|id| !self.is_open(id)).filter_map(|id| s.reopenable(id)).collect()
+    }
+    pub fn offer_session(&self) {
+        let n = self.remaining().len();
+        if let Some(w) = self.current().filter(|_| n > 0) {
+            self.hide_notice();
+            w.show_notice(n)
+        }
+    }
+    pub fn hide_notice(&self) {
+        self.windows.borrow().iter().for_each(|w| w.hide_notice())
+    }
+    /// Las abre en esa ventana o en la actual, y deja elegida la última. Lo que falle sigue en el histórico.
+    pub fn reopen(&self, entries: Vec<Entry>, to: Option<Rc<Window>>) {
+        let Some(w) = to.or_else(|| self.current()) else { return };
+        if entries.is_empty() {
+            return gtk::prelude::WidgetExt::display(&w.win).beep();
+        }
+        let failed: Vec<String> = entries.iter().filter_map(|e| {
+            let r = w.open_entry(e);
+            if r.is_ok() {
+                // Una fijada que esperaba ventana ya está aquí.
+                self.parked.borrow_mut().retain(|p| p.history.as_ref() != Some(&e.id))
+            }
+            r.err().map(|e| e.to_string())
+        }).collect();
+        w.win.present();
+        self.tabs_changed();
+        self.warn_history();
+        if self.remaining().is_empty() {
+            self.hide_notice()
+        }
+        let list = self.history.borrow().clone();
+        list.iter().filter(|h| h.win.is_visible()).for_each(|h| h.reload());
+        if let Some(e) = failed.last() {
+            let title = if failed.len() == 1 { "No se pudo reabrir la pestaña".into() } else { format!("No se pudieron reabrir {} pestañas", failed.len()) };
+            self.alert(&title, &format!("{e}\nSigue en el histórico."))
+        }
+    }
+    fn show_history(self: &Rc<Self>) {
+        if self.recorder.store().is_none() {
+            return self.alert("El histórico está desactivado", "Se activa con tab-history = true en la configuración.");
+        }
+        let open = self.history.borrow().clone().filter(|h| h.win.is_visible());
+        let h = open.unwrap_or_else(|| History::new(self));
+        self.history.replace(Some(h.clone()));
+        h.show(self.current())
+    }
+
     fn alert(&self, title: &str, text: &str) {
         ui::alert(self.current().map(|w| w.win.clone().upcast()).as_ref(), title, text)
     }
@@ -101,6 +183,8 @@ impl App {
         let me = self.clone();
         if let Some(w) = self.current() {
             w.confirm(busy, move || {
+                // Todas a la vez: vuelven juntas.
+                me.recorder.close(&me.all_tabs(), true);
                 let all = me.windows.borrow().clone();
                 all.iter().for_each(|w| w.force_close())
             })
@@ -108,10 +192,15 @@ impl App {
     }
     pub fn reload(&self, c: Config) {
         let c = Rc::new(c);
-        self.config.replace(c.clone());
+        let old = self.config.replace(c.clone());
         self.show_position();
         ui::style(&c);
         self.windows.borrow().iter().for_each(|w| w.apply(&c));
+        if (c.tab_history, c.tab_history_days, c.tab_history_size) != (old.tab_history, old.tab_history_days, old.tab_history_size) {
+            self.recorder.apply(&c, &self.all_tabs());
+            self.tabs_changed();
+            self.warn_history()
+        }
         self.show_errors()
     }
     fn show_errors(&self) {
@@ -200,7 +289,7 @@ fn main() -> glib::ExitCode {
         flags |= gio::ApplicationFlags::NON_UNIQUE
     }
     let gtk = gtk::Application::new(Some("dev.antterm.app"), flags);
-    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default() });
+    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), history: RefCell::default(), last_session: RefCell::default() });
 
     let (a, testing) = (app.clone(), smoke.is_some());
     gtk.connect_startup(move |g| {
@@ -231,6 +320,9 @@ fn main() -> glib::ExitCode {
             }
         });
         g.add_action(&place);
+        if !testing {
+            a.start_history()
+        }
         let saved = tabs::load(&tabs::state_path());
         a.stored.replace(saved.clone());
         a.parked.replace(saved);
@@ -257,6 +349,8 @@ fn main() -> glib::ExitCode {
             Ok(l) => drop(Window::new(&a, l)),
         }
         if first {
+            a.offer_session();
+            a.warn_history();
             a.show_errors()
         }
         if let Some(d) = &smoke {
