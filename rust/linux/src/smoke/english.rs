@@ -188,7 +188,8 @@ async fn cards_and_questions(t: &Test) {
         v.paste("one\ntwo")
     }).await;
     v.send_text("sleep 60\r");
-    t.until("proceso en marcha", || v.session().is_busy()).await;
+    // Recién creado, el proceso aún se llama como el shell.
+    t.until("proceso en marcha", || v.session().is_busy() && v.session().foreground_name().as_deref() == Some("sleep")).await;
     t.dialog("cerrar con un proceso", &["Close?", "“sleep” is still running"], || t.app.perform("close_surface")).await;
     v.send_text("\x03");
     let w = t.app.current().unwrap();
