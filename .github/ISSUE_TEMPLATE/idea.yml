@@ -1,0 +1,15 @@
+name: Proponer una idea
+description: Algo que echas en falta o que cambiarías
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué intentas hacer
+      description: La situación en la que te haría falta, mejor que la solución.
+    validations: { required: true }
+  - type: textarea
+    id: ahora
+    attributes:
+      label: Cómo lo resuelves hoy

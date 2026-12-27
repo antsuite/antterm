@@ -8,6 +8,8 @@ Terminal nativa para macOS y Linux. Inicia tu shell real en un PTY e interpreta 
 | Motor | Rust (`rust/core`) | El mismo |
 | Código de la interfaz | `Sources/` | `rust/linux` |
 
+**[Descargar y probar](https://juandevelop85.github.io/antterm/)** · [Informar de un fallo](https://github.com/juandevelop85/antterm/issues/new?template=fallo.yml)
+
 Lo que sigue describe la app de macOS; [antTerm en Linux](#antterm-en-linux) recoge lo que cambia.
  [Ghostty](https://ghostty.org/docs) sirvió de referencia de interfaz y documentación pública; no se ha copiado código suyo.
 
@@ -423,6 +425,19 @@ Un M3 Pro, la misma entrada y el mismo programa de medida contra el motor actual
 - Solo se ha probado en ARM64, dentro de contenedores de Debian 13 y de Nix, con sway y dibujando por software. Faltan por probar x86_64 (el paquete Nix se evalúa, pero no se ha compilado), una GPU real, X11, GNOME, KDE y un NixOS o antOS arrancado.
 - No se han probado métodos de entrada como IBus o Fcitx, ni emoji y caracteres chinos o japoneses en pantalla: el contenedor no tiene esas fuentes.
 - Los cambios hechos por otros programas en subcarpetas pueden tardar unos 3 segundos en aparecer en el panel, y solo se consultan con la ventana activa.
+
+## Publicar una versión
+
+1. Cambia el número en `rust/Cargo.toml`, `rust/ffi/Cargo.toml` y `Resources/Info.plist`, compila para que se actualicen los `Cargo.lock` y súbelo todo.
+2. Sube la etiqueta, con el mismo número:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+GitHub pasa las pruebas, compila para Mac y Linux en Intel y ARM, y publica una versión preliminar con [estas notas](.github/notas-release.md). Si algo falla, no se publica nada. Para ensayarlo sin publicar, lanza a mano el flujo «Versión» desde Actions.
+
+`Tools/paquete.sh` monta en `dist/` el paquete del equipo en el que se ejecuta. La página está en `web/` y se publica sola al cambiarla en `master`.
 
 ## Licencias
 

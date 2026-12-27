@@ -1,0 +1,124 @@
+# Prueba, compila y, si se lanza con una etiqueta v*, publica una versión preliminar.
+# A mano (Actions ▸ Versión ▸ Run workflow) hace lo mismo sin publicar.
+name: Versión
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: version-${{ github.ref }}
+jobs:
+  numero:
+    name: Número de versión
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Coincide en todas partes
+        run: |
+          motor=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml)
+          ffi=$(sed -n '/^\[package\]/,/^\[lib\]/s/^version = "\(.*\)"/\1/p' rust/ffi/Cargo.toml)
+          mac=$(sed -n 's|.*CFBundleShortVersionString</key><string>\(.*\)</string>.*|\1|p' Resources/Info.plist)
+          echo "motor $motor, ffi $ffi, mac $mac, referencia $GITHUB_REF_NAME"
+          [[ $motor == "$ffi" && $motor == "$mac" ]]
+          [[ $GITHUB_REF_TYPE != tag || $GITHUB_REF_NAME == "v$motor" ]]
+
+  mac:
+    name: Mac (${{ matrix.arch }})
+    needs: numero
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-26 }
+          - { arch: x86_64, runner: macos-26-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fetch --locked --manifest-path rust/ffi/Cargo.toml
+      - name: Pruebas
+        run: Tools/test.sh
+        env:
+          ANT_TIMEOUT: 1200
+      - run: Tools/paquete.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  linux-pruebas:
+    name: Pruebas de Linux (${{ matrix.arch }})
+    needs: numero
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: Tools/test-linux.sh
+      - run: Tools/linux.sh python3 /src/Tools/licencias.py --check
+      - name: Capturas, por si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas-linux-${{ matrix.arch }}
+          path: build/pruebas-linux
+
+  linux:
+    name: Linux (${{ matrix.arch }})
+    needs: numero
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libgtk-4-dev pkg-config
+      - run: Tools/paquete.sh
+      - name: Se instala y arranca
+        run: |
+          mkdir prueba && tar -xzf dist/*.tar.gz -C prueba
+          for i in prueba/antTerm-*/instalar.sh; do PREFIX=$PWD/prueba/destino "$i"; done
+          prueba/destino/bin/antterm --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar
+    if: github.ref_type == 'tag'
+    needs: [mac, linux, linux-pruebas]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: '{mac,linux}-*'
+          merge-multiple: true
+      - name: Sumas y publicación
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $(find . -name 'antTerm-*' | wc -l) == 4 ]]
+          sha256sum antTerm-* | tee SUMAS-SHA256.txt
+          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "antTerm ${GITHUB_REF_NAME#v}" --notes-file ../.github/notas-release.md

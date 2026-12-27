@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>antTerm: cada comando, en su tarjeta</title>
+<meta name="description" content="Terminal nativa para macOS y Linux con panel Git, pestañas por proyecto y errores que se abren en tu editor. Versión preliminar, libre y gratuita.">
+<meta property="og:title" content="antTerm: cada comando, en su tarjeta">
+<meta property="og:description" content="Terminal nativa para macOS y Linux. Pruébala y cuéntanos qué falla.">
+<meta property="og:image" content="https://juandevelop85.github.io/antterm/og.png">
+<meta property="og:url" content="https://juandevelop85.github.io/antterm/">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0d1224">
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+  <a class="marca" href="./"><img src="favicon.png" alt="" width="28" height="28">antTerm</a>
+  <nav aria-label="Principal">
+    <a href="#instalar">Instalar</a>
+    <a href="#probar">Qué probar</a>
+    <a href="https://github.com/juandevelop85/antterm">Código</a>
+  </nav>
+</header>
+
+<main id="contenido">
+<section class="portada">
+  <div class="saludo">
+    <img src="icono.webp" alt="Una hormiga asomada tras el símbolo de un terminal" width="200" height="200">
+    <div>
+      <h1>Cada comando, en&nbsp;su&nbsp;tarjeta</h1>
+      <p class="entrada">antTerm es una terminal nativa para macOS y Linux. Separa cada comando de su salida, te enseña el repositorio al lado y abre los errores en tu editor.</p>
+    </div>
+  </div>
+
+  <div class="descargas" id="descargar">
+    <div class="fila-titulo">
+      <h2>Descargar</h2>
+      <p id="version">Versión preliminar</p>
+    </div>
+    <ul>
+      <li><a data-archivo="macos-arm64.zip" data-sistema="mac" href="https://github.com/juandevelop85/antterm/releases"><strong>Mac con Apple Silicon</strong><span>M1 o posterior</span><span class="peso"></span></a></li>
+      <li><a data-archivo="macos-x86_64.zip" data-sistema="mac" href="https://github.com/juandevelop85/antterm/releases"><strong>Mac con Intel</strong><span>macOS 14 o posterior</span><span class="peso"></span></a></li>
+      <li><a data-archivo="linux-x86_64.tar.gz" data-sistema="linux" href="https://github.com/juandevelop85/antterm/releases"><strong>Linux x86_64</strong><span>Intel o AMD, 64 bits</span><span class="peso"></span></a></li>
+      <li><a data-archivo="linux-arm64.tar.gz" data-sistema="linux" href="https://github.com/juandevelop85/antterm/releases"><strong>Linux ARM</strong><span>64 bits</span><span class="peso"></span></a></li>
+    </ul>
+    <p class="nota">Libre y gratuita, con licencia Apache 2.0. Al abrirla por primera vez, macOS te pedirá <a href="#mac">un paso más</a>.</p>
+  </div>
+
+  <img class="ventana" src="ventana.webp" width="2000" height="1039" alt="Ventana de antTerm: a la izquierda, pestañas agrupadas por proyecto; en el centro, comandos en tarjetas, una con un error de compilación; a la derecha, el grafo de ramas de Git.">
+</section>
+
+<section class="funcion">
+  <div>
+    <h2>Sabes qué falló sin buscarlo</h2>
+    <p>Cada tarjeta dice en qué carpeta y rama se ejecutó, cómo terminó y cuánto tardó. Las que fallan llevan el borde rojo.</p>
+    <p>Con <kbd>⌘</kbd> y un clic en <code>carrito.swift:4:44</code> se abre esa línea en tu editor. <kbd>⌘E</kbd> recorre todos los errores sin tocar el ratón.</p>
+    <p>Tu shell es el de siempre, con tu prompt, tus alias y tus plugins. Las tarjetas funcionan con zsh, bash 4.4 y fish 4.</p>
+  </div>
+  <img src="tarjetas.webp" width="1506" height="780" loading="lazy" alt="Tres tarjetas de comandos; la segunda, en rojo, muestra «Error 1, 1 ubicación, 0,1 s».">
+</section>
+
+<section class="funcion estrecha">
+  <img src="git.webp" width="658" height="1150" loading="lazy" alt="Panel Git con la rama actual, de dónde sale, y el grafo de todas las ramas.">
+  <div>
+    <h2>El repositorio, a la vista</h2>
+    <p>Al entrar en un proyecto aparece su panel: de qué rama sales, cuánto te has separado de ella y qué has cambiado.</p>
+    <p>Desde ahí preparas archivos, haces commits, llevas commits de una rama a otra, subes y abres la PR. Usa el <code>git</code> que ya tienes y, para las PR, <code>gh</code>.</p>
+  </div>
+</section>
+
+<section class="mas">
+  <h2>Y lo que se agradece a diario</h2>
+  <dl>
+    <div><dt>Pestañas por proyecto</dt><dd>Se agrupan a mano o solas, por repositorio. Cada una enseña su rama.</dd></div>
+    <div><dt>Reabrir lo cerrado</dt><dd>Las pestañas vuelven con lo que se veía en ellas, hasta un mes después.</dd></div>
+    <div><dt>Avisos</dt><dd>Te avisa cuando acaba un comando largo que no estabas mirando.</dd></div>
+    <div><dt>Tareas del proyecto</dt><dd>Busca y lanza las tareas que tu proyecto ya define.</dd></div>
+    <div><dt>Divisiones</dt><dd>Varios paneles en una pestaña, ampliables y redimensionables.</dd></div>
+    <div><dt>Lo de siempre, bien</dt><dd>vim, tmux, ratón, color de 24 bits, emoji e hipervínculos.</dd></div>
+  </dl>
+</section>
+
+<section id="instalar" class="instalar">
+  <h2>Instalar</h2>
+  <div class="pasos">
+    <article id="mac">
+      <h3>En Mac</h3>
+      <ol>
+        <li>Descomprime el archivo y lleva antTerm a Aplicaciones.</li>
+        <li>Ábrela. macOS dirá que no puede comprobarla: cierra el aviso sin moverla a la papelera.</li>
+        <li>Ve a Ajustes del Sistema ▸ Privacidad y seguridad, baja hasta Seguridad y pulsa <strong>Abrir igualmente</strong>.</li>
+      </ol>
+      <p>Solo pasa la primera vez. Apple cobra una cuota anual por certificar las apps, y esta aún no lo está. Si prefieres no saltarte el aviso, puedes <a href="https://github.com/juandevelop85/antterm#compilar-y-ejecutar">compilarla tú</a>.</p>
+    </article>
+    <article id="linux">
+      <h3>En Linux</h3>
+      <ol>
+        <li>Necesitas GTK 4.12 y glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40 o posteriores.</li>
+        <li>Descomprime e instala. No pide permisos de administrador.</li>
+      </ol>
+      <pre tabindex="0"><code>tar -xzf antTerm-*-linux-*.tar.gz
+cd antTerm-*/
+./instalar.sh</code></pre>
+      <p>Para quitarla, <code>./instalar.sh --quitar</code>. En NixOS hay <a href="https://github.com/juandevelop85/antterm#paquete-nix-y-antos">un paquete</a>.</p>
+    </article>
+  </div>
+  <p class="nota">Las sumas SHA-256 de cada archivo están junto a las descargas, en <code>SUMAS-SHA256.txt</code>.</p>
+</section>
+
+<section id="probar" class="probar">
+  <h2>Qué nos ayuda que pruebes</h2>
+  <p>Lo mejor es usarla para tu trabajo de un día normal. Además, esto todavía no lo hemos comprobado:</p>
+  <ul>
+    <li><strong>Tu prompt.</strong> Powerlevel10k, Starship, direnv, zoxide o atuin.</li>
+    <li><strong>Linux en un equipo real.</strong> GNOME, KDE, X11 y tarjetas gráficas; hasta ahora solo lo hemos visto en contenedores.</li>
+    <li><strong>Mac con Intel y Linux x86_64.</strong> Se ha desarrollado en ARM.</li>
+    <li><strong>Escritura en Linux con IBus o Fcitx,</strong> y texto en chino o japonés.</li>
+  </ul>
+  <div class="aviso">
+    <h3>Antes de empezar</h3>
+    <p>Es una versión preliminar: no la uses donde perder una sesión sea un problema. Para poder reabrir pestañas, guarda en tu equipo lo que sale en pantalla, <strong>sin cifrar</strong> y legible solo por tu usuario. Si no lo quieres, pon <code>tab-history = false</code> en la configuración.</p>
+  </div>
+  <p class="acciones">
+    <a class="boton" href="https://github.com/juandevelop85/antterm/issues/new?template=fallo.yml">Informar de un fallo</a>
+    <a href="https://github.com/juandevelop85/antterm/issues/new?template=idea.yml">Proponer una idea</a>
+  </p>
+  <p class="nota">Hace falta una cuenta de GitHub, y lo que escribas será público.</p>
+</section>
+</main>
+
+<footer>
+  <p>© 2026 Juan Sebastian Vernaza Lopez. Código con <a href="https://github.com/juandevelop85/antterm/blob/master/LICENSE">licencia Apache 2.0</a>; el nombre y el icono, reservados.</p>
+  <p>Esta página no usa cookies ni analítica. Consulta a GitHub cuál es la última versión.</p>
+</footer>
+<script src="descargas.js" defer></script>
+</body>
+</html>
