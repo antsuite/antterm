@@ -53,6 +53,8 @@ pub struct Session {
     pid: libc::pid_t,
     /// true cuando el proceso ya se recogió y su pid puede reutilizarse.
     reaped: Mutex<bool>,
+    /// Mientras el proceso no ha entrado en su carpeta: un aviso que se cierra al entrar, y cuál es.
+    starting: Mutex<Option<(OwnedFd, String)>>,
     closed: AtomicBool,
     used: AtomicBool,
     /// Veces que llegó salida y que escribió el usuario.
@@ -138,10 +140,11 @@ fn spawn(path: &CStr, argv: &[CString], env: &[CString], dir: &CStr, ws: libc::w
             let mut none: libc::sigset_t = std::mem::zeroed();
             libc::sigemptyset(&mut none);
             libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
+            // Antes de cerrar los descriptores: uno avisa de que ya está en su carpeta.
+            libc::chdir(dir.as_ptr());
             for fd in 3..maxfd {
                 libc::close(fd);
             }
-            libc::chdir(dir.as_ptr());
             libc::execve(path.as_ptr(), argv.as_ptr(), envp.as_ptr());
             libc::write(2, failure.as_ptr().cast(), failure.len());
             libc::_exit(127);
@@ -194,12 +197,15 @@ impl Session {
         let envp = env.into_iter().map(|(k, v)| c(format!("{k}={v}"))).collect::<io::Result<Vec<_>>>()?;
         let ws = winsize(o.rows, o.cols, terminal.cell_pixels);
         let failure = format!("{}\r\n", t!("shell.failed"));
-        let (pid, fd) = spawn(&c(path)?, &argv, &envp, &c(o.directory.unwrap_or_else(home))?, ws, failure.as_bytes())?;
+        let directory = o.directory.unwrap_or_else(home);
+        let (entered, entering) = pipe()?;
+        let (pid, fd) = spawn(&c(path)?, &argv, &envp, &c(directory.clone())?, ws, failure.as_bytes())?;
+        drop(entering);
 
         let (tx, rx) = channel::<Vec<u8>>();
         Ok(Arc::new(Session {
             terminal: Mutex::new(terminal), waiting: AtomicUsize::new(0), fd, pid, reaped: Mutex::new(false),
-            closed: AtomicBool::new(false), used: AtomicBool::new(false), reads: AtomicUsize::new(0), typed: AtomicUsize::new(0), writer: Mutex::new(Some(tx)),
+            starting: Mutex::new(Some((entered, directory))), closed: AtomicBool::new(false), used: AtomicBool::new(false), reads: AtomicUsize::new(0), typed: AtomicUsize::new(0), writer: Mutex::new(Some(tx)),
             pending: Mutex::new(Some(rx)),
         }))
     }
@@ -493,7 +499,16 @@ impl Session {
         let mut t: libc::termios = unsafe { std::mem::zeroed() };
         self.foreground() == Some(self.pid) && unsafe { libc::tcgetattr(self.fd.as_raw_fd(), &mut t) } == 0 && t.c_lflag & libc::ICANON == 0
     }
+    /// La del proceso. Recién creado aún está en la nuestra: hasta que entra en la suya, la que se pidió.
     pub fn working_directory(&self) -> Option<String> {
+        let mut starting = self.starting.lock().unwrap();
+        if let Some((entered, directory)) = &*starting {
+            if poll([(entered.as_raw_fd(), libc::POLLIN)], 0) == [0] {
+                return Some(directory.clone());
+            }
+            starting.take();
+        }
+        drop(starting);
         let reaped = self.reaped.lock().unwrap();
         if *reaped { None } else { process_cwd(self.pid) }
     }

@@ -381,3 +381,14 @@ fn a_missing_shell_says_so_in_every_language() {
     start(&["/no/existe"]).text("antTerm: no se pudo ejecutar el shell");
     crate::lang::with(crate::lang::Lang::En, || start(&["/no/existe"])).text("antTerm: couldn’t run the shell")
 }
+/// Antes de entrar en su carpeta, el proceso recién creado sigue en la nuestra.
+#[test]
+fn directory_is_right_from_the_start() {
+    for i in 0..40 {
+        let o = SessionOptions { command: Some(vec!["/usr/bin/false".into()]), directory: Some("/usr/share".into()), ..Default::default() };
+        let s = Session::open(o, |_| {}).unwrap();
+        let seen: Vec<_> = (0..200).filter_map(|_| s.working_directory()).filter(|d| d != "/usr/share").collect();
+        assert!(seen.is_empty(), "vez {i}: {:?}", seen[0]);
+        s.terminate()
+    }
+}
