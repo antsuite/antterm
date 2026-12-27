@@ -5,11 +5,14 @@ cd "$(dirname "$0")/.."
 source Tools/env.sh
 engine
 limit 600 swift build "${FLAGS[@]}" -c release --product antTerm
-if [[ ! -f Resources/antTerm.icns ]]; then
-  T=.build/icon; mkdir -p $T/antTerm.iconset
-  swiftc Tools/make_icon.swift -o $T/make_icon
-  limit 60 $T/make_icon $T/antTerm.iconset
-  iconutil -c icns $T/antTerm.iconset -o Resources/antTerm.icns
+# El icono sale de Resources/antTerm.png (1024 px con transparencia): se rehace si cambia el dibujo.
+if [[ ! -f Resources/antTerm.icns || Resources/antTerm.png -nt Resources/antTerm.icns ]]; then
+  T=.build/icon/antTerm.iconset; rm -rf $T; mkdir -p $T
+  for s in 16 32 128 256 512; do
+    sips -z $s $s Resources/antTerm.png --out $T/icon_${s}x$s.png >/dev/null
+    sips -z $((s * 2)) $((s * 2)) Resources/antTerm.png --out $T/icon_${s}x$s@2x.png >/dev/null
+  done
+  iconutil -c icns $T -o Resources/antTerm.icns
 fi
 APP=.build/bundle/antTerm.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

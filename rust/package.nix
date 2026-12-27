@@ -27,7 +27,9 @@ rustPlatform.buildRustPackage {
 
   postInstall = ''
     install -Dm644 linux/data/dev.antterm.app.desktop -t $out/share/applications
-    install -Dm644 linux/data/dev.antterm.app.svg -t $out/share/icons/hicolor/scalable/apps
+    for s in 48 128 512; do
+      install -Dm644 linux/data/icons/$s.png $out/share/icons/hicolor/''${s}x$s/apps/dev.antterm.app.png
+    done
   '';
 
   # El panel necesita git; al final del PATH, para que gane el que tengas instalado.

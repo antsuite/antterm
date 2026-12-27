@@ -261,7 +261,8 @@ Session y Terminal son envoltorios de Swift; el PTY, los hilos y el estado viven
 | `Sources/TerminalCore` | El terminal, las sesiones y la configuración como tipos de Swift, y el árbol de divisiones; sin AppKit |
 | `Sources/GitKit` | Repositorio, PR y grafo como tipos de Swift; sin interfaz |
 | `Sources/antTerm` | Ventanas, vista, menús, panel Git (SwiftUI), atlas de glifos (CoreText), render (Metal) y prueba de humo |
-| `Tools` | Compilación, pruebas, tablas Unicode e icono |
+| `Tools` | Compilación, pruebas y tablas Unicode |
+| `Resources` | Icono (`antTerm.png` es el original), `Info.plist` y configuración de ejemplo |
 
 Cada panel tiene un hilo que lee el PTY y actualiza el estado; el hilo principal dibuja, como máximo, una vez por refresco de pantalla. Sin cambios no dibuja, salvo el parpadeo del cursor.
 
