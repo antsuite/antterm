@@ -36,6 +36,8 @@ Tools/build.sh
 open build/antTerm.app
 ```
 
+`build/antTerm.app` es un enlace: la app se guarda en `~/Library/Developer/antTerm`, porque iCloud invalida la firma de las que hay en Documentos o en el Escritorio.
+
 La firma es ad hoc: sirve para este Mac, no para distribuir la app. Los scripts usan `--build-system native` porque el motor predeterminado de SwiftPM 6.4 falló aquí sin Xcode completo; SwiftPM avisa de que esa opción está obsoleta.
 
 ## Funciones
