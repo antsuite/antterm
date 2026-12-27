@@ -69,9 +69,20 @@ impl Test {
     async fn picture(&self, w: &impl IsA<gtk::Window>, name: &str) {
         pause(Duration::from_millis(300)).await;
         let w = w.as_ref();
-        let (p, s) = (gtk::WidgetPaintable::new(Some(w)), gtk::Snapshot::new());
-        p.snapshot(&s, w.width() as f64, w.height() as f64);
-        let texture = s.to_node().and_then(|n| Some(w.native()?.renderer()?.render_texture(n, None)));
+        let render = || {
+            let (p, s) = (gtk::WidgetPaintable::new(Some(w)), gtk::Snapshot::new());
+            p.snapshot(&s, w.width() as f64, w.height() as f64);
+            s.to_node().and_then(|n| Some(w.native()?.renderer()?.render_texture(n, None)))
+        };
+        // Con el equipo cargado, una ventana recién abierta puede tardar en dibujarse.
+        let mut texture = render();
+        for _ in 0..50 {
+            if texture.is_some() {
+                break;
+            }
+            pause(Duration::from_millis(100)).await;
+            texture = render()
+        }
         self.check(&format!("captura {name}"), texture.is_some_and(|x| x.save_to_png(format!("{}/{name}.png", self.dir)).is_ok()))
     }
     /// La pregunta o el aviso que abre `f`, de verdad; se cierra sin aceptar.
@@ -115,6 +126,11 @@ pub async fn english(t: &Test) {
     let mut main = Vec::new();
     titles(ui::main_menu(&t.app.config()).upcast_ref(), &mut main);
     t.clean("menú principal", main, &["New tab", "Open configuration", "Tab bar", "Pin or unpin", "About antTerm", "Quit"]);
+    t.app.perform("tab_position:left");
+    t.app.perform("tab_position:top");
+    let created = std::fs::read_to_string(Config::default_path()).unwrap_or_default();
+    t.check("la configuración nueva, en inglés", created.starts_with("# antTerm configuration. Format") && created.contains("\n# tab-position = top\ntab-position = top\n"));
+    std::fs::remove_file(Config::default_path()).ok();
     t.app.start_history();
     t.app.perform("show_history");
     let h = t.app.history.borrow().clone().expect("sin histórico");

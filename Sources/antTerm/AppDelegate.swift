@@ -244,7 +244,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         windows.forEach { $0.apply(config, old: old) }
         if let e = Config.save(key, value, template: Self.template) { alert(tr("app.config_not_saved"), e + "\n" + tr("app.this_session_only")) }
     }
-    private static var template: String { Bundle.main.path(forResource: "config.example", ofType: nil).flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? tr("app.config_header") + "\n" }
+    /// Lo que se escribe al crear la configuración, en el idioma de la app.
+    private static var template: String { Bundle.main.path(forResource: Language.current == "es" ? "config.es.example" : "config.example", ofType: nil).flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? tr("app.config_header") + "\n" }
     func reload(_ c: Config = Config.load()) {
         let old = config
         config = c

@@ -1,9 +1,16 @@
 antTerm
 Copyright 2026 Juan Sebastian Vernaza Lopez
 
+The antTerm name and its icon (Resources/antTerm.png, Resources/antTerm.icns, and
+rust/linux/data/icons) are not covered by the Apache 2.0 license: see “Licenses”
+in README.md.
+
+Includes data derived from the Unicode Character Database, © Unicode, Inc.
+Notices for linked libraries are in Resources/AVISOS-TERCEROS.txt.
+
 El nombre antTerm y su icono (Resources/antTerm.png, Resources/antTerm.icns y
 rust/linux/data/icons) no forman parte de lo que se cede con la licencia
-Apache 2.0: ver «Licencias» en README.md.
+Apache 2.0: ver «Licencias» en README.es.md.
 
 Incluye datos derivados de la Unicode Character Database, © Unicode, Inc.
 Los avisos de las bibliotecas enlazadas están en Resources/AVISOS-TERCEROS.txt.

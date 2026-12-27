@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>antTerm: every command in its own card</title>
+<meta name="description" content="A native terminal for macOS and Linux with a Git panel, tabs by project, and errors that open in your editor. Free and open source preview.">
+<link rel="canonical" href="https://juandevelop85.github.io/antterm/en/">
+<link rel="alternate" hreflang="es" href="https://juandevelop85.github.io/antterm/">
+<link rel="alternate" hreflang="en" href="https://juandevelop85.github.io/antterm/en/">
+<link rel="alternate" hreflang="x-default" href="https://juandevelop85.github.io/antterm/en/">
+<meta property="og:title" content="antTerm: every command in its own card">
+<meta property="og:description" content="A native terminal for macOS and Linux. Try it and tell us what breaks.">
+<meta property="og:image" content="https://juandevelop85.github.io/antterm/og.png">
+<meta property="og:url" content="https://juandevelop85.github.io/antterm/en/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="theme-color" content="#0d1224">
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../estilo.css">
+</head>
+<body>
+<a class="saltar" href="#contenido">Skip to content</a>
+<header class="barra">
+  <a class="marca" href="./"><img src="../favicon.png" alt="" width="28" height="28">antTerm</a>
+  <nav aria-label="Main">
+    <a href="#instalar">Install</a>
+    <a href="#probar">What to try</a>
+    <a href="https://github.com/juandevelop85/antterm">Code</a>
+    <a href="../" lang="es" hreflang="es">Español</a>
+  </nav>
+</header>
+
+<main id="contenido">
+<section class="portada">
+  <div class="saludo">
+    <img src="../icono.webp" alt="An ant peeking out from behind a terminal prompt" width="200" height="200">
+    <div>
+      <h1>Every command in&nbsp;its&nbsp;own&nbsp;card</h1>
+      <p class="entrada">antTerm is a native terminal for macOS and Linux. It gives each command and its output a card, shows your repository alongside, and opens errors in your editor.</p>
+    </div>
+  </div>
+
+  <div class="descargas" id="descargar">
+    <div class="fila-titulo">
+      <h2>Download</h2>
+      <p id="version">Preview version</p>
+    </div>
+    <ul>
+      <li><a data-archivo="macos-arm64.zip" data-sistema="mac" href="https://github.com/juandevelop85/antterm/releases"><strong>Mac with Apple silicon</strong><span>M1 or later</span><span class="peso"></span></a></li>
+      <li><a data-archivo="macos-x86_64.zip" data-sistema="mac" href="https://github.com/juandevelop85/antterm/releases"><strong>Mac with Intel</strong><span>macOS 14 or later</span><span class="peso"></span></a></li>
+      <li><a data-archivo="linux-x86_64.tar.gz" data-sistema="linux" href="https://github.com/juandevelop85/antterm/releases"><strong>Linux x86_64</strong><span>Intel or AMD, 64-bit</span><span class="peso"></span></a></li>
+      <li><a data-archivo="linux-arm64.tar.gz" data-sistema="linux" href="https://github.com/juandevelop85/antterm/releases"><strong>Linux ARM</strong><span>64-bit</span><span class="peso"></span></a></li>
+    </ul>
+    <p class="nota">In English and Spanish. Free and open source under the Apache 2.0 license. The first time you open it, macOS will ask for <a href="#mac">one more step</a>.</p>
+  </div>
+
+  <img class="ventana" src="ventana.webp" width="2000" height="1039" alt="antTerm window: on the left, tabs grouped by project; in the middle, commands in cards, one with a compile error; on the right, the Git branch graph.">
+</section>
+
+<section class="funcion">
+  <div>
+    <h2>See what failed without looking for it</h2>
+    <p>Each card shows the folder and branch it ran in, how it ended, and how long it took. Failed ones get a red border.</p>
+    <p><kbd>⌘</kbd>-click <code>cart.swift:4:42</code> to open that line in your editor. <kbd>⌘E</kbd> steps through every error without touching the mouse.</p>
+    <p>It’s still your shell, with your prompt, aliases, and plugins. Cards work with zsh, bash 4.4, and fish 4.</p>
+  </div>
+  <img src="tarjetas.webp" width="1506" height="780" loading="lazy" alt="Three command cards; the second, in red, shows “Error 1, 1 location, 0.1 s”.">
+</section>
+
+<section class="funcion estrecha">
+  <img src="git.webp" width="658" height="1150" loading="lazy" alt="Git panel with the current branch, where it comes from, and the graph of all branches.">
+  <div>
+    <h2>Your repository, in view</h2>
+    <p>Enter a project and its panel appears: which branch you started from, how far you’ve moved from it, and what you’ve changed.</p>
+    <p>From there you stage files, commit, move commits between branches, push, and open the PR. It uses the <code>git</code> you already have and, for PRs, <code>gh</code>.</p>
+  </div>
+</section>
+
+<section class="mas">
+  <h2>And the everyday things</h2>
+  <dl>
+    <div><dt>Tabs by project</dt><dd>Group them by hand or automatically, by repository. Each one shows its branch.</dd></div>
+    <div><dt>Reopen what you closed</dt><dd>Tabs come back with what was on screen, up to a month later.</dd></div>
+    <div><dt>Notifications</dt><dd>Know when a long command you weren’t watching finishes.</dd></div>
+    <div><dt>Project tasks</dt><dd>Find and run the tasks your project already defines.</dd></div>
+    <div><dt>Splits</dt><dd>Several panes in one tab, which you can zoom and resize.</dd></div>
+    <div><dt>The basics, done well</dt><dd>vim, tmux, mouse, 24-bit color, emoji, and hyperlinks.</dd></div>
+  </dl>
+</section>
+
+<section id="instalar" class="instalar">
+  <h2>Install</h2>
+  <div class="pasos">
+    <article id="mac">
+      <h3>On Mac</h3>
+      <ol>
+        <li>Unzip the file and move antTerm to Applications.</li>
+        <li>Open it. macOS will say it can’t verify it: close the message without moving the app to the Trash.</li>
+        <li>Go to System Settings ▸ Privacy &amp; Security, scroll down to Security, and click <strong>Open Anyway</strong>.</li>
+      </ol>
+      <p>This only happens the first time. Apple charges a yearly fee to certify apps, and this one isn’t certified yet. If you’d rather not bypass the warning, you can <a href="https://github.com/juandevelop85/antterm/blob/master/README.md#build-and-run">build it yourself</a>.</p>
+    </article>
+    <article id="linux">
+      <h3>On Linux</h3>
+      <ol>
+        <li>You need GTK 4.12 and glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40, or later.</li>
+        <li>Extract and install. No administrator rights needed.</li>
+      </ol>
+      <pre tabindex="0"><code>tar -xzf antTerm-*-linux-*.tar.gz
+cd antTerm-*/
+./instalar.sh</code></pre>
+      <p>To remove it, <code>./instalar.sh --uninstall</code>. There’s <a href="https://github.com/juandevelop85/antterm/blob/master/README.md#nix-package-and-antos">a package</a> for NixOS.</p>
+    </article>
+  </div>
+  <p class="nota">SHA-256 checksums for each file are next to the downloads, in <code>SUMAS-SHA256.txt</code>.</p>
+</section>
+
+<section id="probar" class="probar">
+  <h2>What to try</h2>
+  <p>The most helpful thing is to use it for a normal day’s work. We also haven’t checked these yet:</p>
+  <ul>
+    <li><strong>Your prompt.</strong> Powerlevel10k, Starship, direnv, zoxide, or atuin.</li>
+    <li><strong>Linux on a real computer.</strong> GNOME, KDE, X11, and graphics cards; so far we’ve only seen it in containers.</li>
+    <li><strong>Mac with Intel and Linux x86_64.</strong> It was developed on ARM.</li>
+    <li><strong>Typing on Linux with IBus or Fcitx,</strong> and text in Chinese or Japanese.</li>
+  </ul>
+  <div class="aviso">
+    <h3>Before you start</h3>
+    <p>This is a preview: don’t use it where losing a session would be a problem. So that you can reopen tabs, it saves what appears on screen to your computer, <strong>unencrypted</strong> and readable only by your user. If you don’t want that, set <code>tab-history = false</code> in the configuration.</p>
+  </div>
+  <p class="acciones">
+    <a class="boton" href="https://github.com/juandevelop85/antterm/issues/new?template=bug.yml">Report a bug</a>
+    <a href="https://github.com/juandevelop85/antterm/issues/new?template=feature.yml">Suggest an idea</a>
+  </p>
+  <p class="nota">You need a GitHub account, and what you write will be public.</p>
+</section>
+</main>
+
+<footer>
+  <p>© 2026 Juan Sebastian Vernaza Lopez. Code under the <a href="https://github.com/juandevelop85/antterm/blob/master/LICENSE">Apache 2.0 license</a>; name and icon reserved.</p>
+  <p>This page uses no cookies or analytics. It asks GitHub for the latest version.</p>
+</footer>
+<script src="../descargas.js" defer></script>
+</body>
+</html>

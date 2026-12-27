@@ -35,12 +35,16 @@ unicode = text(os.path.dirname(ident["manifest_path"]), "LICENSE-UNICODE")
 assert unicode, "falta la licencia de Unicode"
 
 line = "=" * 78
-out = ["Avisos de terceros de antTerm\n\n"
+out = ["antTerm third-party notices · Avisos de terceros de antTerm\n\n"
+       "The macOS app links the libc crate and the Rust standard library. The Linux app also\n"
+       "links the other crates in this list; GTK is provided by the system. Notices for the\n"
+       "standard library are separate, in COPYRIGHT-library.html, next to each binary.\n"
+       "\n"
        "La app de macOS enlaza el crate libc y la biblioteca estándar de Rust. La de Linux,\n"
        "además, los demás crates de esta lista; GTK la pone el sistema. Los avisos de la\n"
        "biblioteca estándar van aparte, en COPYRIGHT-library.html, junto a cada binario."]
 out += [f"{line}\n{', '.join(names)}\n{line}\n\n{body}" for body, names in sorted(groups.items(), key=lambda g: g[1])]
-out.append(f"{line}\nTablas de anchura: Unicode Character Database\n{line}\n\n{unicode}")
+out.append(f"{line}\nWidth tables · Tablas de anchura: Unicode Character Database\n{line}\n\n{unicode}")
 out = "\n\n".join(out) + "\n"
 if "--check" in sys.argv:
     if open(os.path.join(root, "Resources/AVISOS-TERCEROS.txt"), encoding="utf-8").read() != out:

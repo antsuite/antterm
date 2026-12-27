@@ -36,33 +36,33 @@
 
 **Decisión:** `config.example` pasa a estar en inglés y `config.es.example` lleva el español actual, igual que `README.md` y `README.es.md`.
 
-- [ ] **Step 1: Pruebas que fallan**, en el motor, leyendo los archivos desde `ANT_ROOT`:
+- [x] **Step 1: Pruebas que fallan**, en el motor, leyendo los archivos desde `ANT_ROOT`:
   - `config_examples_match`: en cada sistema, los dos idiomas tienen las mismas líneas `# clave = valor`, en el mismo orden, y el mismo número de líneas.
   - `config_examples_are_valid`: al quitar `# ` a esas líneas, `Config::parse` no da errores. Las de `keybind` se comprueban también.
   - `config_examples_take_values`: para cada clave salvo `keybind`, `with_value` pone la línea nueva justo debajo de su ejemplo.
   - `config_example_is_english`: ningún comentario inglés contiene `áéíóúñ¿¡«»`.
-- [ ] **Step 2:** `bash -c 'source Tools/env.sh; engine_tests config_example'` → falla porque faltan los archivos.
-- [ ] **Step 3: Construir.** En Linux, una función `template() -> &'static str` elige con `lang::current()` y sustituye a los dos `include_str!`. En Mac, `template` busca `config.es.example` si `Language.current` es `es` y `config.example` si no. Los dos archivos van en la app y en el paquete de Linux.
-- [ ] **Step 4:** las pruebas pasan. Los recorridos en inglés de Mac y Linux crean la configuración desde cero, cambian `tab-position` y comprueban que la primera línea es «# antTerm configuration…». Los recorridos en español, lo mismo con «# Configuración de antTerm…».
+- [x] **Step 2:** `bash -c 'source Tools/env.sh; engine_tests config_example'` → falla porque faltan los archivos.
+- [x] **Step 3: Construir.** En Linux, una función `template() -> &'static str` elige con `lang::current()` y sustituye a los dos `include_str!`. En Mac, `template` busca `config.es.example` si `Language.current` es `es` y `config.example` si no. Los dos archivos van en la app y en el paquete de Linux.
+- [x] **Step 4:** las pruebas pasan. Los recorridos en inglés de Mac y Linux crean la configuración desde cero, cambian `tab-position` y comprueban que la primera línea es «# antTerm configuration…». Los recorridos en español, lo mismo con «# Configuración de antTerm…».
 
 ### Task 2: README
 
 **Files:** Rename `README.md` → `README.es.md`. Create `README.md`.
 
-- [ ] **Step 1:** poner al día el español antes de traducir: recuentos de pruebas de la última ejecución, la opción `language`, el recorrido en inglés de Linux, los instaladores y los nombres de los archivos de ejemplo.
-- [ ] **Step 2:** traducir con el glosario. Arriba de cada uno, un enlace al otro. Los enlaces a la web, los formularios y las notas van a la versión de su idioma.
-- [ ] **Step 3: Comprobar** con un guion de usar y tirar que los dos tienen los mismos niveles de título, tablas con las mismas filas y bloques de código con las mismas órdenes; que toda ancla y ruta local existe; y que cada nombre de menú o botón entre comillas del inglés está en `en.txt`.
-- [ ] **Step 4:** una lectura entera del inglés, seguida, sin mirar el español.
+- [x] **Step 1:** poner al día el español antes de traducir: recuentos de pruebas de la última ejecución, la opción `language`, el recorrido en inglés de Linux, los instaladores y los nombres de los archivos de ejemplo.
+- [x] **Step 2:** traducir con el glosario. Arriba de cada uno, un enlace al otro. Los enlaces a la web, los formularios y las notas van a la versión de su idioma.
+- [x] **Step 3: Comprobar** con un guion de usar y tirar que los dos tienen los mismos niveles de título, tablas con las mismas filas y bloques de código con las mismas órdenes; que toda ancla y ruta local existe; y que cada nombre de menú o botón entre comillas del inglés está en `en.txt`.
+- [x] **Step 4:** una lectura entera del inglés, seguida, sin mirar el español.
 
 ### Task 3: Web
 
 **Files:** Create `web/en/{index.html,ventana.webp,tarjetas.webp,git.webp}`. Modify `web/{index.html,descargas.js,estilo.css}`.
 
-- [ ] **Step 1: Capturas.** En una copia del proyecto fuera del repositorio, el recorrido de Mac monta el repositorio de ejemplo con los nombres ingleses y guarda la ventana a 1280 × 800 con `ANTTERM_LANGUAGE=en`. Los recortes miden lo mismo que los españoles: 2000 × 1039, 1506 × 780 y 658 × 1150. Se mira cada imagen: sin texto en español ni cortado.
-- [ ] **Step 2: Página inglesa** con `lang="en"` y la tabla «Web». Estilo, icono y script salen de `../`. El enlace para compilar va a `README.md#build-and-run`, y el del paquete, a `README.md#nix-package-and-antos`.
-- [ ] **Step 3: Las dos páginas** llevan `hreflang` para `es`, `en` y `x-default` (inglés, como la app), su `canonical` y su `og:locale`. El enlace de idioma va al final de la barra, con `lang` y `hreflang`. En la española, los dos enlaces al README pasan a `blob/master/README.es.md#…`.
-- [ ] **Step 4: Script.** Toma el idioma de `document.documentElement.lang` para las dos frases, la fecha y el tamaño. En inglés, «December 27, 2026» y «4.2 MB».
-- [ ] **Step 5: Comprobar** en el navegador, sirviendo `web/` en local, las dos páginas a 320, 768 y 1280 puntos: sin desplazamiento horizontal, imágenes cargadas, consola limpia y los enlaces entre idiomas. También sin red hacia GitHub: los botones siguen llevando a la lista de versiones.
+- [x] **Step 1: Capturas.** En una copia del proyecto fuera del repositorio, el recorrido de Mac monta el repositorio de ejemplo con los nombres ingleses y guarda la ventana a 1280 × 800 con `ANTTERM_LANGUAGE=en`. Los recortes miden lo mismo que los españoles: 2000 × 1039, 1506 × 780 y 658 × 1150. Se mira cada imagen: sin texto en español ni cortado.
+- [x] **Step 2: Página inglesa** con `lang="en"` y la tabla «Web». Estilo, icono y script salen de `../`. El enlace para compilar va a `README.md#build-and-run`, y el del paquete, a `README.md#nix-package-and-antos`.
+- [x] **Step 3: Las dos páginas** llevan `hreflang` para `es`, `en` y `x-default` (inglés, como la app), su `canonical` y su `og:locale`. El enlace de idioma va al final de la barra, con `lang` y `hreflang`. En la española, los dos enlaces al README pasan a `blob/master/README.es.md#…`.
+- [x] **Step 4: Script.** Toma el idioma de `document.documentElement.lang` para las dos frases, la fecha y el tamaño. En inglés, «December 27, 2026» y «4.2 MB».
+- [x] **Step 5: Comprobar** en el navegador, sirviendo `web/` en local, las dos páginas a 320, 768 y 1280 puntos: sin desplazamiento horizontal, imágenes cargadas, consola limpia y los enlaces entre idiomas. También sin red hacia GitHub: los botones siguen llevando a la lista de versiones.
 
 ### Task 4: GitHub y avisos legales
 
@@ -70,16 +70,16 @@
 
 **Decisión:** un formulario por idioma, no uno mezclado: cada persona lee solo el suyo. Las notas y los avisos legales sí van juntos, porque hay un solo sitio para ellos.
 
-- [ ] **Step 1:** escribir los textos. Los formularios ingleses tienen los mismos `id`, campos obligatorios y etiquetas que los españoles; se comprueba comparando los YAML.
-- [ ] **Step 2:** cambiar la introducción en `licencias.py` y ver que `Tools/linux.sh python3 /src/Tools/licencias.py --check` falla. Regenerar el archivo y ver que pasa. Las licencias, de la primera a la última, no cambian.
-- [ ] **Step 3:** `actionlint`, y vista previa de las notas con `gh api markdown`, que solo envía ese texto, ya pensado para ser público.
+- [x] **Step 1:** escribir los textos. Los formularios ingleses tienen los mismos `id`, campos obligatorios y etiquetas que los españoles; se comprueba comparando los YAML.
+- [x] **Step 2:** cambiar la introducción en `licencias.py` y ver que `Tools/linux.sh python3 /src/Tools/licencias.py --check` falla. Regenerar el archivo y ver que pasa. Las licencias, de la primera a la última, no cambian.
+- [x] **Step 3:** `actionlint`, y vista previa de las notas con `gh api markdown`, que solo envía ese texto, ya pensado para ser público.
 
 ### Task 5: Comprobación entera y salida
 
-- [ ] A la vez: `Tools/test.sh` y `Tools/test-linux.sh`. Después, `Tools/build.sh`, los dos recorridos de Mac y `Tools/test-nix.sh`.
-- [ ] `Tools/paquete.sh` en Mac y en Linux: cada paquete lleva los dos ejemplos de configuración, `NOTICE` y los avisos. La firma de Mac es válida.
-- [ ] Buscar enlaces rotos y menciones viejas a `config.example`, `README.md` y `fallo.yml` en todo el repositorio.
-- [ ] Revisión independiente, una pasada de correcciones y mensaje de commit.
-- [ ] Dejar escritos para el usuario los pasos de salida, sin ejecutarlos: cambiar el número de versión, fusionar en `master` y subir la etiqueta seguida. La página puede ir por delante de la descarga mientras GitHub compila.
+- [x] A la vez: `Tools/test.sh` y `Tools/test-linux.sh`. Después, `Tools/build.sh`, los dos recorridos de Mac y `Tools/test-nix.sh`.
+- [x] `Tools/paquete.sh` en Mac y en Linux: cada paquete lleva los dos ejemplos de configuración, `NOTICE` y los avisos. La firma de Mac es válida.
+- [x] Buscar enlaces rotos y menciones viejas a `config.example`, `README.md` y `fallo.yml` en todo el repositorio.
+- [x] Revisión independiente, una pasada de correcciones y mensaje de commit.
+- [x] Dejar escritos para el usuario los pasos de salida, sin ejecutarlos: cambiar el número de versión, fusionar en `master` y subir la etiqueta seguida. La página puede ir por delante de la descarga mientras GitHub compila.
 
 **Fuera de esta fase:** traducir los nombres `instalar.sh`, `SUMAS-SHA256.txt` y `AVISOS-TERCEROS.txt`, los flujos de GitHub y los documentos internos. La descripción del repositorio en GitHub está vacía; ponerla es cosa del usuario, por ejemplo «Native terminal for macOS and Linux with command cards and a Git panel».

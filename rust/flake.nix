@@ -1,5 +1,5 @@
 {
-  description = "antTerm — terminal con panel Git";
+  description = "antTerm: terminal with a Git panel";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

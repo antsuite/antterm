@@ -22,7 +22,7 @@ else
   strip "$T/$name/bin/antterm"
   install -m755 linux/instalar.sh "$T/$name/instalar.sh"
   install -m644 LICENSE NOTICE Resources/AVISOS-TERCEROS.txt "$T/$name/"
-  install -m644 rust/linux/data/config.example "$T/$name/config.example"
+  install -m644 rust/linux/data/config{,.es}.example "$T/$name/"
   install -m644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$T/$name/"
   tar -C "$T" --owner=0 --group=0 -czf "$out/$name.tar.gz" "$name"
   echo "Listo: dist/$name.tar.gz"

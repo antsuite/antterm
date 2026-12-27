@@ -761,6 +761,8 @@ mod bash {
         assert_eq!(sh.run("(exit 5)").command.as_deref(), Some("(exit 5)"));
         // Otro bash hereda la variable, pero no las funciones.
         sh.write("bash --norc\r");
+        // Lo que se escriba antes de que arranque se mezcla con el comando, y entonces no se da por seguro.
+        sh.text("bash-");
         sh.write("echo de''ntro\r");
         sh.text("\ndentro");
         assert!(!sh.screen().contains("not found"), "{}", sh.screen());

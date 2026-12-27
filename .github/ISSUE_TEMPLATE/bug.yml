@@ -1,0 +1,54 @@
+name: Report a bug
+description: Something doesn’t work, looks wrong, or got in your way
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying antTerm. This report is **public**: before pasting text or screenshots, check that they don’t show passwords, keys, customer names, or private paths.
+  - type: textarea
+    id: que
+    attributes:
+      label: What happened
+      description: What you expected and what happened instead.
+    validations: { required: true }
+  - type: textarea
+    id: pasos
+    attributes:
+      label: How to reproduce it
+      placeholder: |
+        1. I open a tab in…
+        2. I run…
+        3. …
+    validations: { required: true }
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: System
+      options: [macOS with Apple silicon, macOS with Intel, Linux x86_64, Linux ARM]
+    validations: { required: true }
+  - type: input
+    id: version-sistema
+    attributes:
+      label: System version
+      description: On Linux, also your desktop and whether you use Wayland or X11.
+      placeholder: macOS 15.5 · Fedora 43, GNOME, Wayland
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: antTerm version
+      description: On Mac, antTerm ▸ About antTerm. On Linux, `antterm --version`.
+      placeholder: 0.1.0
+    validations: { required: true }
+  - type: input
+    id: shell
+    attributes:
+      label: Shell and prompt theme
+      placeholder: zsh with Powerlevel10k
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or configuration
+      description: If you changed the configuration, paste the relevant lines.

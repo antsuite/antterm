@@ -1,4 +1,8 @@
-Avisos de terceros de antTerm
+antTerm third-party notices · Avisos de terceros de antTerm
+
+The macOS app links the libc crate and the Rust standard library. The Linux app also
+links the other crates in this list; GTK is provided by the system. Notices for the
+standard library are separate, in COPYRIGHT-library.html, next to each binary.
 
 La app de macOS enlaza el crate libc y la biblioteca estándar de Rust. La de Linux,
 además, los demás crates de esta lista; GTK la pone el sistema. Los avisos de la
@@ -319,7 +323,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Tablas de anchura: Unicode Character Database
+Width tables · Tablas de anchura: Unicode Character Database
 ==============================================================================
 
 UNICODE LICENSE V3

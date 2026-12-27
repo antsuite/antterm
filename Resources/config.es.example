@@ -1,0 +1,81 @@
+# Configuración de antTerm. Formato: clave = valor. Un valor vacío restaura el predeterminado.
+# Recarga con ⌘⇧, (menú antTerm ▸ Recargar configuración).
+
+# Idioma de la app: auto, es o en. Con auto, el del sistema. Se aplica al reiniciar.
+# language = auto
+
+# font-family = Menlo
+# font-size = 13
+
+# Temas: ant-dark, ant-light, ant-contrast. También: light:ant-light,dark:ant-dark
+# theme = ant-dark
+# background = #14171f
+# foreground = #d8dee9
+# cursor-color = #8fb8ff
+# selection-background = #33415c
+# selection-foreground = #d8dee9
+# palette = 4=#7aa2f7
+
+# cursor-style: block, bar, underline
+# cursor-style = block
+# cursor-style-blink = true
+
+# window-padding-x = 8
+# window-padding-y = 6
+# window-width = 100
+# window-height = 30
+# background-opacity = 1
+# unfocused-split-opacity = 0.75
+# adjust-cell-height = 0
+
+# scrollback-limit-lines = 10000
+# macos-option-as-alt: false, true, left, right
+# macos-option-as-alt = false
+# copy-on-select = false
+# confirm-close-surface = true
+# clipboard-paste-protection = true
+# bold-is-bright = false
+# command = /bin/zsh -l
+# working-directory = ~
+
+# Editor que abre las rutas de archivo (⌘clic) y los errores (⌘E y ⌘⇧E): auto (el primero instalado), code, cursor, zed,
+# subl, idea, nvim, vim… o una orden con {file}, {line} y {column}. Los de terminal se abren en un panel.
+# editor = auto
+
+# Tarjetas de comandos: cada comando con su salida, su resultado y botones para copiar o repetir. ⌘↑ y ⌘↓ pasan de una a otra;
+# donde no hay tarjetas, esas teclas llegan al programa.
+# Con zsh, bash 4.4 o posterior (no el de macOS) o fish 4, sin `command` y, en zsh y bash, sin una trampa DEBUG. Con false, la vista clásica.
+# command-cards = true
+
+# tab-position: dónde va la barra de pestañas: top, left o right. También se cambia desde el menú, que guarda aquí la elección.
+# tab-position = top
+# Ancho inicial de la barra vertical, de 120 a 400
+# tab-bar-width = 200
+# tab-groups: cómo se agrupan las pestañas. manual: en los grupos que hagas tú. repository: solas, por el repositorio Git
+# en el que están. También se cambia desde el menú; los grupos hechos a mano se conservan.
+# tab-groups = manual
+
+# Histórico: guarda las pestañas cerradas con su contenido, sin cifrar y solo legible por ti, para volver a abrirlas.
+# Con false deja de guardar y borra lo guardado de las pestañas abiertas.
+# tab-history = true
+# Días que se conservan (1 a 365) y MB que pueden ocupar en total (10 a 10000)
+# tab-history-days = 30
+# tab-history-size = 500
+
+# Avisos: del sistema y con una marca en la pestaña cuando acaba un comando largo que no estás mirando.
+# Necesitan las tarjetas (command-cards) y un shell compatible.
+# command-notifications = true
+# Segundos desde los que un comando es largo (1 a 86400)
+# command-notifications-after = 10
+# Los que piden los programas (OSC 9 y OSC 777)
+# program-notifications = true
+
+# git-panel: auto (aparece al entrar en un repositorio) o hidden (solo con ⌘⌥G)
+# git-panel = auto
+# git-panel-width = 360
+# Consultar en GitHub la PR de la rama actual mediante gh
+# git-pull-requests = true
+
+# keybind = cmd+ctrl+e=equalize_splits
+# keybind = cmd+k=unbind
+# keybind = cmd+alt+p=previous_command

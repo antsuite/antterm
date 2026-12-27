@@ -26,7 +26,7 @@ code { overflow-wrap: anywhere; }
 .barra, main > section, footer { width: min(1160px, 100% - 2.5rem); margin-inline: auto; }
 .barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 2rem; padding-block: 1.1rem; }
 .barra a { color: var(--texto); text-decoration: none; padding-block: .3rem; }
-.barra nav { display: flex; gap: 1.4rem; }
+.barra nav { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; white-space: nowrap; }
 .barra nav a:hover { color: var(--cian); }
 .marca { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
 
@@ -88,6 +88,6 @@ footer p + p { margin-top: .3rem; }
   .saludo { grid-template-columns: 1fr; gap: 1.5rem; }
   .saludo img { margin: -3% 0 0 -3%; }
   .mas dl { grid-template-columns: 1fr; }
-  .barra nav { gap: 1.1rem; }
+  .barra nav { gap: .2rem .5rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }

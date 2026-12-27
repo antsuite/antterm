@@ -1,18 +1,19 @@
-# Configuración de antTerm. Formato: clave = valor. Un valor vacío restaura el predeterminado.
-# Recarga con Ctrl+Mayús+, (menú ▸ Recargar configuración).
+# antTerm configuration. Format: key = value. An empty value restores the default.
+# Reload with Ctrl+Shift+, (menu ▸ Reload configuration).
 
-# Idioma de la app: auto, es o en. Con auto, el del sistema. Se aplica al reiniciar.
+# App language: auto, es, or en. With auto, the system’s. Takes effect after a restart.
 # language = auto
 
 # font-family = Monospace
 # font-size = 11
 
-# Temas: ant-dark, ant-light, ant-contrast. También: light:ant-light,dark:ant-dark
+# Themes: ant-dark, ant-light, ant-contrast. Also: light:ant-light,dark:ant-dark
 # theme = ant-dark
 # background = #14171f
 # foreground = #d8dee9
 # cursor-color = #8fb8ff
 # selection-background = #33415c
+# selection-foreground = #d8dee9
 # palette = 4=#7aa2f7
 
 # cursor-style: block, bar, underline
@@ -35,42 +36,42 @@
 # command = /usr/bin/fish -l
 # working-directory = ~
 
-# Editor que abre las rutas de archivo (Ctrl+clic) y los errores (Ctrl+Mayús+J y Ctrl+Alt+J): auto (el primero instalado), code, cursor, zed,
-# subl, idea, nvim, vim… o una orden con {file}, {line} y {column}. Los de terminal se abren en un panel.
+# Editor that opens file paths (Ctrl+click) and errors (Ctrl+Shift+J and Ctrl+Alt+J): auto (the first one installed), code, cursor, zed,
+# subl, idea, nvim, vim… or a command with {file}, {line}, and {column}. Terminal editors open in a pane.
 # editor = auto
 
-# Tarjetas de comandos: cada comando con su salida, su resultado y botones para copiar o repetir. Ctrl+Mayús+↑ y ↓ pasan de una a otra;
-# donde no hay tarjetas, esas teclas llegan al programa.
-# Con zsh, bash 4.4 o posterior o fish 4, sin `command` y, en zsh y bash, sin una trampa DEBUG. Con false, la vista clásica.
+# Command cards: each command with its output, its result, and buttons to copy or repeat it. Ctrl+Shift+↑ and ↓ move between them;
+# where there are no cards, those keys go to the program.
+# With zsh, bash 4.4 or later, or fish 4, without `command` and, in zsh and bash, without a DEBUG trap. With false, the classic view.
 # command-cards = true
 
-# tab-position: dónde va la barra de pestañas: top, left o right. También se cambia desde el menú, que guarda aquí la elección.
+# tab-position: where the tab bar goes: top, left, or right. You can also change it from the menu, which saves your choice here.
 # tab-position = top
-# Ancho inicial de la barra vertical, de 120 a 400
+# Initial width of the vertical bar, from 120 to 400
 # tab-bar-width = 200
-# tab-groups: cómo se agrupan las pestañas. manual: en los grupos que hagas tú. repository: solas, por el repositorio Git
-# en el que están. También se cambia desde el menú; los grupos hechos a mano se conservan.
+# tab-groups: how tabs are grouped. manual: in the groups you make. repository: automatically, by the Git repository
+# they are in. You can also change it from the menu; groups made by hand are kept.
 # tab-groups = manual
 
-# Histórico: guarda las pestañas cerradas con su contenido, sin cifrar y solo legible por ti, para volver a abrirlas.
-# Con false deja de guardar y borra lo guardado de las pestañas abiertas.
+# History: saves closed tabs with their contents, unencrypted and readable only by you, so you can reopen them.
+# With false, it stops saving and deletes what was saved from open tabs.
 # tab-history = true
-# Días que se conservan (1 a 365) y MB que pueden ocupar en total (10 a 10000)
+# Days to keep them (1 to 365) and MB they can take up in total (10 to 10000)
 # tab-history-days = 30
 # tab-history-size = 500
 
-# Avisos: del sistema y con una marca en la pestaña cuando acaba un comando largo que no estás mirando.
-# Necesitan las tarjetas (command-cards) y un shell compatible.
+# Notifications: from the system, plus a mark on the tab, when a long command you aren’t watching finishes.
+# They need the cards (command-cards) and a compatible shell.
 # command-notifications = true
-# Segundos desde los que un comando es largo (1 a 86400)
+# Seconds after which a command counts as long (1 to 86400)
 # command-notifications-after = 10
-# Los que piden los programas (OSC 9 y OSC 777)
+# The ones programs ask for (OSC 9 and OSC 777)
 # program-notifications = true
 
-# git-panel: auto (aparece al entrar en un repositorio) o hidden (solo con Ctrl+Mayús+G)
+# git-panel: auto (appears when you enter a repository) or hidden (only with Ctrl+Shift+G)
 # git-panel = auto
 # git-panel-width = 360
-# Consultar en GitHub la PR de la rama actual mediante gh
+# Look up the current branch’s PR on GitHub using gh
 # git-pull-requests = true
 
 # keybind = ctrl+alt+e=equalize_splits

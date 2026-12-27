@@ -38,7 +38,7 @@ rustPlatform.buildRustPackage {
   '';
 
   meta = {
-    description = "Terminal con panel Git (GTK 4)";
+    description = "Terminal with a Git panel (GTK 4)";
     license = lib.licenses.asl20;
     mainProgram = "antterm";
     platforms = lib.platforms.linux;

@@ -3,7 +3,7 @@ name = "antterm"
 version.workspace = true
 edition = "2021"
 license.workspace = true
-description = "Terminal antTerm para Linux (GTK4)"
+description = "antTerm terminal for Linux (GTK 4)"
 
 [dependencies]
 antterm-core = { path = "../core" }

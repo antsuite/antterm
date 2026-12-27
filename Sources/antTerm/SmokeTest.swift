@@ -966,6 +966,11 @@ final class SmokeTest {
         check("recargar con otro idioma no mezcla los menús", own(NSApp.mainMenu!) == before); app.reload(Config.parse(common))
         clean("menú del terminal", titles(AppDelegate.contextMenu(app.config, card: [], file: [])))
 
+        // La configuración nace en inglés
+        try? FileManager.default.removeItem(atPath: home + "/ajustes/config"); app.perform("tab_position:left"); app.perform("tab_position:top")
+        let created = (try? String(contentsOfFile: home + "/ajustes/config", encoding: .utf8)) ?? ""
+        check("la configuración nueva, en inglés", created.hasPrefix("# antTerm configuration. Format") && created.contains("\n# tab-position = top\ntab-position = top\n"))
+
         // El idioma de la app no llega al shell
         let region = Command.run("/usr/bin/defaults", ["read", "-g", "AppleLocale"], in: "/").line.split(separator: "@").first ?? "", lang = "\(region).UTF-8"
         run("echo L:$LANG:"); wait("LANG sale de los ajustes del sistema") { shows("L:" + (access("/usr/share/locale/" + lang, R_OK) == 0 ? lang : "en_US.UTF-8") + ":") }
@@ -1226,6 +1231,7 @@ final class SmokeTest {
             check("queda en la configuración", (try? String(contentsOfFile: settings, encoding: .utf8))?.contains("\ntab-position = \(p)\n") == true)
         }
         check("con el resto del ejemplo", (try? String(contentsOfFile: settings, encoding: .utf8))?.contains("# font-family = Menlo") == true)
+        check("en español", (try? String(contentsOfFile: settings, encoding: .utf8))?.hasPrefix("# Configuración de antTerm.") == true)
         chmod(settings, 0o444); app.perform("tab_position:left")
         check("de solo lectura: cambia igualmente y no se toca", win.content.position == .left && Config.load().tabPosition == "top"); chmod(settings, 0o644)
 

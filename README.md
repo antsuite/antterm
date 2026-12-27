@@ -1,32 +1,33 @@
 # antTerm
 
-Terminal nativa para macOS y Linux. Inicia tu shell real en un PTY e interpreta su salida con un emulador VT propio.
+**English** · [Español](README.es.md)
+
+A native terminal for macOS and Linux. It starts your real shell in a PTY and interprets its output with its own VT emulator.
 
 | | macOS | Linux |
 |---|---|---|
-| Interfaz | AppKit, SwiftUI y Metal | GTK 4 (Wayland o X11) |
-| Motor | Rust (`rust/core`) | El mismo |
-| Código de la interfaz | `Sources/` | `rust/linux` |
+| Interface | AppKit, SwiftUI, and Metal | GTK 4 (Wayland or X11) |
+| Engine | Rust (`rust/core`) | The same |
+| Interface code | `Sources/` | `rust/linux` |
 
-**[Descargar y probar](https://juandevelop85.github.io/antterm/)** · [Informar de un fallo](https://github.com/juandevelop85/antterm/issues/new?template=fallo.yml)
+**[Download and try it](https://juandevelop85.github.io/antterm/en/)** · [Report a bug](https://github.com/juandevelop85/antterm/issues/new?template=bug.yml)
 
-Lo que sigue describe la app de macOS; [antTerm en Linux](#antterm-en-linux) recoge lo que cambia.
- [Ghostty](https://ghostty.org/docs) sirvió de referencia de interfaz y documentación pública; no se ha copiado código suyo.
+What follows describes the macOS app; [antTerm on Linux](#antterm-on-linux) covers what’s different. [Ghostty](https://ghostty.org/docs) was a reference for the interface and public documentation; none of its code was copied.
 
-## Por qué Rust y Swift
+## Why Rust and Swift
 
-- **Motor en Rust:** emulador, PTY, configuración y Git se escriben una sola vez para los dos sistemas. En las mediciones fue tan rápido o más que el motor anterior en Swift.
-- **Interfaz de macOS en Swift:** acceso directo a AppKit, Metal y CoreText, con teclas muertas/IME y menús sin capas intermedias.
+- **Engine in Rust:** the emulator, PTY, configuration, and Git are written once for both systems. In our measurements it was generally as fast as the previous Swift engine or faster.
+- **macOS interface in Swift:** direct access to AppKit, Metal, and CoreText, with dead keys/IME and menus without layers in between.
 
-## Compilar y ejecutar
+## Build and run
 
-Requisitos: macOS 14 o posterior, un Mac con Metal y las Command Line Tools con Swift 6 (no hace falta Xcode) y Rust con Cargo (probado con 1.90). La única dependencia externa del motor en Mac es el crate `libc`; si no lo tienes ya, descárgalo una vez:
+Requirements: macOS 14 or later, a Mac with Metal, the Command Line Tools with Swift 6 (Xcode isn’t needed), and Rust with Cargo (tested with 1.90). The engine’s only external dependency on Mac is the `libc` crate; if you don’t have it yet, download it once:
 
 ```bash
 cargo fetch --locked --manifest-path rust/ffi/Cargo.toml
 ```
 
-El resto se compila sin red:
+Everything else builds offline:
 
 ```bash
 Tools/build.sh
@@ -36,201 +37,201 @@ Tools/build.sh
 open build/antTerm.app
 ```
 
-`build/antTerm.app` es un enlace: la app se guarda en `~/Library/Developer/antTerm`, porque iCloud invalida la firma de las que hay en Documentos o en el Escritorio.
+`build/antTerm.app` is a link: the app is kept in `~/Library/Developer/antTerm`, because iCloud invalidates the signature of apps stored in Documents or on the Desktop.
 
-La firma es ad hoc: sirve para este Mac, no para distribuir la app. Los scripts usan `--build-system native` porque el motor predeterminado de SwiftPM 6.4 falló aquí sin Xcode completo; SwiftPM avisa de que esa opción está obsoleta.
+The signature is ad hoc: it works for this Mac, not for distributing the app. The scripts use `--build-system native` because SwiftPM 6.4’s default build system failed here without the full Xcode; SwiftPM warns that this option is deprecated.
 
-## Funciones
+## Features
 
-- **Terminal:** PTY con shell de inicio de sesión, UTF-8 incremental, 16/256/24 bits de color, estilos SGR (incluidos subrayados ondulados y de color), pantalla alternativa, regiones y márgenes, tabuladores y gráficos DEC.
-- **Unicode:** caracteres anchos, acentos combinados, emoji ZWJ, banderas y tonos de piel. Marcos, bloques, braille y Powerline se dibujan a medida.
-- **Programas interactivos:** ratón (X10, 1000/1002/1003, SGR, píxeles), pegado delimitado, foco, salida sincronizada, protocolo de teclado Kitty (parcial), hipervínculos OSC 8, colores OSC 4/10/11/12 y copia OSC 52.
-- **Historial:** 10 000 líneas por defecto, recomposición al cambiar el ancho y búsqueda.
-- **Interfaz:** ventanas, [pestañas](#pestañas) que se agrupan, fijan, colorean y renombran, [histórico](#histórico) para reabrir lo cerrado, [avisos](#avisos) al acabar un comando largo, [rutas de archivo](#errores-con-clic) que se abren en tu editor, divisiones anidadas y redimensionables, ampliar panel, arrastrar archivos, copiar/pegar, selección por palabra, línea o rectángulo (⌥).
+- **Terminal:** PTY with a login shell, incremental UTF-8, 16/256/24-bit color, SGR styles (including curly and colored underlines), alternate screen, regions and margins, tab stops, and DEC graphics.
+- **Unicode:** wide characters, combining accents, ZWJ emoji, flags, and skin tones. Box drawing, blocks, braille, and Powerline are drawn to fit.
+- **Interactive programs:** mouse (X10, 1000/1002/1003, SGR, pixels), bracketed paste, focus, synchronized output, Kitty keyboard protocol (partial), OSC 8 hyperlinks, OSC 4/10/11/12 colors, and OSC 52 copy.
+- **Scrollback:** 10,000 lines by default, reflow when the width changes, and search.
+- **Interface:** windows, [tabs](#tabs) you can group, pin, color, and rename, a [history](#history) to reopen what you closed, [notifications](#notifications) when a long command finishes, [file paths](#clickable-errors) that open in your editor, nested and resizable splits, pane zoom, file dragging, copy/paste, and selection by word, line, or rectangle (⌥).
 
-### Tarjetas de comandos
+### Command cards
 
-Cada comando y su salida forman una tarjeta. Al ejecutarlo, el prompt deja paso a una cabecera con la carpeta, la rama de Git, cómo terminó y cuánto tardó. Los que fallan llevan el borde rojo y el texto «Error N». Se sigue escribiendo en el prompt de tu shell, con tu tema, tu autocompletado, tu historial y tus plugins.
+Each command and its output form a card. When you run it, the prompt gives way to a header with the folder, the Git branch, how it ended, and how long it took. Failed ones get a red border and the text “Error N”. You still type at your shell’s prompt, with your theme, completion, command history, and plugins.
 
-- **Con el ratón:** al pasar por una tarjeta aparecen «Copiar comando», «Copiar salida» y «Repetir». El menú contextual ofrece lo mismo y «Copiar todo».
-- **Con el teclado:** ⌘↑ y ⌘↓ seleccionan la tarjeta anterior o la siguiente, y ⌘C copia su salida. Escape, o escribir, quita la selección. En la vista clásica y en los programas a pantalla completa, como vim, ⌘↑ y ⌘↓ llegan al programa.
-- **Repetir** solo escribe el comando; tú pulsas Intro. Está disponible con el prompt vacío y sin nada en marcha.
+- **With the mouse:** hovering over a card shows “Copy command”, “Copy output”, and “Repeat”. The context menu offers the same plus “Copy all”.
+- **With the keyboard:** ⌘↑ and ⌘↓ select the previous or next card, and ⌘C copies its output. Escape, or typing, clears the selection. In the classic view and in full-screen programs such as vim, ⌘↑ and ⌘↓ go to the program.
+- **Repeat** only types the command; you press Return. It’s available when the prompt is empty and nothing is running.
 
-Para volver a la vista clásica, `command-cards = false`. Los paneles abiertos cambian al recargar la configuración; los que se abrieron sin tarjetas siguen sin ellas aunque las actives después.
+To go back to the classic view, set `command-cards = false`. Open panes change when you reload the configuration; those opened without cards stay without them even if you turn them on later.
 
-| Shell | Tarjetas | Probado con |
+| Shell | Cards | Tested with |
 |---|---|---|
-| zsh | Sí | 5.9 en macOS, con oh-my-zsh (agnoster y robbyrussell), y 5.9 de Debian |
-| bash 4.4 o posterior | Sí | 5.2 en Linux |
-| fish 4 | Sí | 4.0.2 en Linux; sin probar en macOS ni con la 4.1 o posteriores |
-| `/bin/bash` de macOS (3.2), fish anterior a la 4 y los demás | No: vista clásica | |
+| zsh | Yes | 5.9 on macOS, with oh-my-zsh (agnoster and robbyrussell), and Debian’s 5.9 |
+| bash 4.4 or later | Yes | 5.2 on Linux |
+| fish 4 | Yes | 4.0.2 on Linux; not tested on macOS or with 4.1 or later |
+| macOS `/bin/bash` (3.2), fish before 4, and all others | No: classic view | |
 
-antTerm no modifica tus archivos. Guarda un script propio en su carpeta de caché y arranca con él el shell, que carga tu configuración como siempre: zsh con `ZDOTDIR`, bash con `--posix` y `ENV`, y fish con `--init-command`. Los programas que ejecutes no ven esos ajustes. También hay vista clásica si pones `command` en la configuración o abres un programa concreto.
+antTerm doesn’t modify your files. It saves a script of its own in its cache folder and uses it to start the shell, which loads your configuration as usual: zsh with `ZDOTDIR`, bash with `--posix` and `ENV`, and fish with `--init-command`. The programs you run don’t see those settings. You also get the classic view if you set `command` in the configuration or open a specific program.
 
-**Lo que conviene saber**
+**Good to know**
 
-- SSH, tmux o un shell abierto dentro de otro son una sola tarjeta hasta que terminan.
-- `exec zsh` (o `bash`, o `fish`) deja ese panel sin tarjetas. Para volver a cargar tu configuración, usa `source` con su archivo o abre otro panel.
-- No se han probado Powerlevel10k, Starship, direnv, zoxide ni atuin. Con un tema que rehaga el prompt a su manera, algún comando puede ir sin tarjeta o verse todo en la vista clásica.
-- «Copiar salida» se desactiva si puede faltar parte de ella. «Repetir» y «Copiar comando», si no se sabe con certeza qué se ejecutó.
-- En zsh, una trampa `DEBUG` lleva ese panel a la vista clásica, porque saltaría con cada línea de antTerm. Si la pones con la sesión empezada, el cambio llega en el prompt siguiente, y las tarjetas no vuelven hasta abrir otro panel.
-- Una línea cancelada con Ctrl+C se oculta, salvo si ocupaba varias líneas.
-- Si buscar la rama se queda bloqueado, por ejemplo en un disco de red, las tarjetas siguientes de ese panel no la muestran.
+- SSH, tmux, or a shell opened inside another one are a single card until they finish.
+- `exec zsh` (or `bash`, or `fish`) leaves that pane without cards. To load your configuration again, use `source` with its file or open another pane.
+- Powerlevel10k, Starship, direnv, zoxide, and atuin haven’t been tested. With a theme that rebuilds the prompt its own way, some command may have no card or everything may show in the classic view.
+- “Copy output” is disabled if part of the output may be missing. “Repeat” and “Copy command” are disabled if it isn’t certain what was run.
+- In zsh, a `DEBUG` trap switches that pane to the classic view, because it would fire with every line of antTerm’s. If you set it mid-session, the change arrives at the next prompt, and cards don’t come back until you open another pane.
+- A line canceled with Ctrl+C is hidden, unless it took up several lines.
+- If looking up the branch hangs, for example on a network drive, the following cards in that pane don’t show it.
 
-En bash, además:
+In bash, also:
 
-- «Repetir» y «Copiar comando» necesitan que el comando quede en el historial de bash. No los tienen, por ejemplo, los que empiezan por espacio con `HISTCONTROL=ignorespace` o `ignoreboth`, los que salta `HISTIGNORE` ni varias líneas pegadas de una vez. «Copiar salida» funciona igual.
-- Si tus archivos de inicio ponen una trampa `DEBUG`, se usa la vista clásica. Algunas herramientas la instalan sin avisar.
-- Con `PROMPT_COMMAND`, lo que este escribe cuenta como salida del comando anterior, y su tiempo, como duración. Si un comando termina sin salto de línea (`printf`, `curl`), su salida no se puede copiar y el siguiente va sin tarjeta.
-- Lo de antTerm va al final de `PROMPT_COMMAND`. Si tu configuración comprueba la variable entera, o cómo acaba, antes de añadir algo, lo añadirá otra vez al recargarla.
-- Recargar unos archivos que cambian `PS1` y `PROMPT_COMMAND` deja un comando sin tarjeta, o la vista clásica si la variable está exportada o hay una trampa `DEBUG`.
-- `read -e` cierra su tarjeta antes de tiempo, y en zsh lo hace `vared`. Con `shopt -u promptvars` se ve texto de antTerm en el prompt.
-- Si desactivas el pegado delimitado (`enable-bracketed-paste off`) pueden fallar casos raros: una salida a la que le falta la última línea sin que se avise, o una tarjeta que sigue en marcha tras recargar la configuración.
+- “Repeat” and “Copy command” need the command to be in bash’s history. They’re unavailable, for example, for commands that start with a space under `HISTCONTROL=ignorespace` or `ignoreboth`, those skipped by `HISTIGNORE`, and several lines pasted at once. “Copy output” works the same.
+- If your startup files set a `DEBUG` trap, the classic view is used. Some tools install one without telling you.
+- With `PROMPT_COMMAND`, what it writes counts as output of the previous command, and its time as duration. If a command ends without a newline (`printf`, `curl`), its output can’t be copied and the next one has no card.
+- antTerm’s part goes at the end of `PROMPT_COMMAND`. If your configuration checks the whole variable, or how it ends, before adding something, it will add it again when reloaded.
+- Reloading files that change `PS1` and `PROMPT_COMMAND` leaves one command without a card, or the classic view if the variable is exported or there’s a `DEBUG` trap.
+- `read -e` closes its card early, and in zsh so does `vared`. With `shopt -u promptvars`, antTerm text shows in the prompt.
+- If you turn off bracketed paste (`enable-bracketed-paste off`), rare cases can go wrong: output missing its last line without a warning, or a card that keeps running after you reload the configuration.
 
-En fish, además:
+In fish, also:
 
-- Un comando suspendido con Ctrl+Z figura como terminado, porque fish no lo trata como un error.
-- Las tarjetas dependen de las marcas que fish 4 envía por su cuenta al dibujar el prompt. Si una versión no las envía, se usa la vista clásica.
-- «Repetir» puede quedar desactivado en un prompt cuya última línea cambia mientras se ve, como los que consultan Git aparte. Vuelve con el primero que no cambie.
-- Lo que escriban tus funciones de los eventos `fish_prompt` y `fish_postexec` cuenta como salida del comando anterior.
+- A command suspended with Ctrl+Z shows as finished, because fish doesn’t treat it as an error.
+- Cards depend on the marks fish 4 sends on its own when drawing the prompt. If a version doesn’t send them, the classic view is used.
+- “Repeat” can stay disabled at a prompt whose last line changes while it’s on screen, such as those that query Git separately. It comes back with the first one that doesn’t change.
+- What your functions for the `fish_prompt` and `fish_postexec` events write counts as output of the previous command.
 
-### Errores con clic
+### Clickable errors
 
-Las rutas de archivo que escriben los compiladores, los linters y las pruebas llevan a su línea en tu editor.
+File paths written by compilers, linters, and tests take you to their line in your editor.
 
-- **Con el ratón:** con ⌘ pulsado, la ruta bajo el puntero se subraya si el archivo existe, y un clic la abre. El menú contextual ofrece «Abrir en el editor», «Copiar ruta» y «Mostrar en Finder».
-- **Con el teclado:** ⌘E y ⌘⇧E recorren los errores de la tarjeta seleccionada o, si no hay ninguna, del último comando que falló y los tiene. Intro abre el resaltado; Escape, o escribir, lo deja. Cada línea de código sale una vez, y las de dependencias (`node_modules`, `site-packages`, Cargo, Go) se saltan, aunque se pueden abrir con un clic.
-- La cabecera de un comando que falla dice cuántos sitios señala: «Error 1 · 3 ubicaciones».
+- **With the mouse:** while you hold ⌘, the path under the pointer is underlined if the file exists, and a click opens it. The context menu offers “Open in editor”, “Copy path”, and “Show in Finder”.
+- **With the keyboard:** ⌘E and ⌘⇧E step through the errors in the selected card or, if there’s none, in the last failed command that has any. Return opens the highlighted one; Escape, or typing, leaves it. Each line of code appears once, and those in dependencies (`node_modules`, `site-packages`, Cargo, Go) are skipped, though you can open them with a click.
+- The header of a failed command says how many places it points to: “Error 1 · 3 locations”.
 
-Reconoce `ruta:42:7`, `ruta:42`, `ruta(42,7)`, `File "ruta", line 42`, los enlaces `file://` y la salida de ESLint, que pone la ruta encima de sus errores. Las rutas relativas se buscan desde la carpeta donde se ejecutó el comando hacia arriba, hasta la raíz del repositorio. Las que llevan espacios, solo entre comillas.
+It recognizes `path:42:7`, `path:42`, `path(42,7)`, `File "path", line 42`, `file://` links, and the output of ESLint, which puts the path above its errors. Relative paths are looked up from the folder where the command ran upward, to the root of the repository. Those with spaces, only in quotes.
 
-El editor se elige con `editor`:
+Choose the editor with `editor`:
 
-| Valor | Qué hace |
+| Value | What it does |
 |---|---|
-| `auto` | De serie. El primero instalado: VS Code, Cursor, Zed, Antigravity, Windsurf, Sublime Text, uno de JetBrains, Neovim o Vim |
-| `code`, `cursor`, `zed`, `subl`, `idea`, `nvim`, `vim`… | Ese editor |
-| `mi-editor +{line} {file}` | Tu orden, con `{file}`, `{line}` y `{column}` |
+| `auto` | The default. The first one installed: VS Code, Cursor, Zed, Antigravity, Windsurf, Sublime Text, a JetBrains one, Neovim, or Vim |
+| `code`, `cursor`, `zed`, `subl`, `idea`, `nvim`, `vim`… | That editor |
+| `my-editor +{line} {file}` | Your command, with `{file}`, `{line}`, and `{column}` |
 
-Los editores de terminal se abren en un panel a la derecha, en la carpeta del comando. No interviene ningún shell: la ruta llega al editor como un solo argumento. Nada se abre sin un clic o Intro, y en las tarjetas de `ssh` y `mosh` no se ofrecen rutas, porque son de otra máquina. El teclado necesita las tarjetas; el ratón funciona también en la vista clásica.
+Terminal editors open in a pane on the right, in the command’s folder. No shell is involved: the path reaches the editor as a single argument. Nothing opens without a click or Return, and cards for `ssh` and `mosh` don’t offer paths, because they belong to another machine. The keyboard needs cards; the mouse also works in the classic view.
 
-### Pestañas
+### Tabs
 
-La barra va arriba, a la izquierda o a la derecha: Visualización ▸ Pestañas, o `tab-position = top | left | right`. Arriba solo aparece si hace falta; en vertical está siempre y su borde se arrastra (`tab-bar-width` es el ancho inicial).
+The bar goes at the top, left, or right: View ▸ Tabs, or `tab-position = top | left | right`. At the top it only appears when needed; on the side it’s always visible, and you can drag its edge (`tab-bar-width` is the initial width).
 
-- **Nombre:** doble clic en la pestaña. Intro guarda, Escape cancela y vacío recupera el título automático.
-- **Color y fijar:** clic derecho en la pestaña, o el menú Ventana. Los ocho colores salen del tema.
-- **Orden:** arrastrando; una línea marca dónde caerá al soltar. Las fijadas van siempre primero; dentro de un grupo, las primeras del grupo.
-- **Rama:** en vertical, cada pestaña enseña debajo la rama de Git en la que está su panel activo (o el principio del hash, sin rama) y, fuera de un repositorio, su carpeta. Con la barra arriba, al dejar el ratón encima. Se actualiza al cambiar de carpeta, al acabar un comando y cada tres segundos.
+- **Name:** double-click the tab. Return saves, Escape cancels, and empty restores the automatic title.
+- **Color and pin:** right-click the tab, or use the Window menu. The eight colors come from the theme.
+- **Order:** drag; a line marks where it will land when you let go. Pinned tabs always go first; inside a group, first in the group.
+- **Branch:** in a vertical bar, each tab shows below its name the Git branch its active pane is on (or the start of the hash, if there’s no branch) and, outside a repository, its folder. With the bar at the top, when you hover over it. It updates when you change folders, when a command finishes, and every three seconds.
 
-#### Grupos
+#### Groups
 
-Hay dos formas de agrupar, y `tab-groups = manual | repository` dice cuál se usa. También se cambia en Visualización ▸ Pestañas (en Linux, en el menú de la ventana), que lo guarda en la configuración.
+There are two ways to group, and `tab-groups = manual | repository` says which one is used. You can also change it in View ▸ Tabs (on Linux, in the window menu), which saves it to the configuration.
 
-- **A mano** (`manual`): suelta una pestaña en el centro de otra y quedan juntas en un grupo, con el nombre listo para escribir; si la otra ya tenía grupo, entra en él. También sobre su cabecera, o con clic derecho ▸ «Mover a grupo». Para sacarla, suéltala debajo de todas. Doble clic en la cabecera la renombra; con el nombre de otro grupo, se unen. Una pestaña nueva nace en el grupo de la actual.
-- **Por repositorio** (`repository`): cada una va sola al grupo de su repositorio y cambia de grupo al hacer `cd`. Los worktrees van con su repositorio; los submódulos, aparte. Las que no están en ninguno quedan sueltas. Los grupos hechos a mano se conservan para cuando vuelvas a ese modo.
+- **By hand** (`manual`): drop a tab on the middle of another and they join in a group, with the name ready to type; if the other one already had a group, it joins that. You can also drop it on the group’s header, or right-click ▸ “Move to group”. To take it out, drop it below all the others. Double-click the header to rename it; with another group’s name, they merge. A new tab starts in the current one’s group.
+- **By repository** (`repository`): each tab goes to its repository’s group on its own and changes groups when you `cd`. Worktrees go with their repository; submodules, separately. Tabs that aren’t in one stay ungrouped. Groups made by hand are kept for when you go back to that mode.
 
-Un clic en la cabecera pliega el grupo: queda el número de pestañas y la [marca](#avisos) más importante de las que esconde. La elegida se ve siempre. Arrastrar la cabecera mueve el grupo entero, y con clic derecho se deshace o se cierran todas sus pestañas.
+Clicking the header collapses the group: what’s left is the number of tabs and the most important [mark](#notifications) among those it hides. The selected tab is always visible. Dragging the header moves the whole group, and right-clicking lets you ungroup it or close all its tabs.
 
-Sin atajo de fábrica, para `keybind`: `new_tab_group`, `ungroup_tab` y `toggle_tab_group`.
+With no default shortcut, for `keybind`: `new_tab_group`, `ungroup_tab`, and `toggle_tab_group`.
 
-Las fijadas vuelven al abrir antTerm, con su nombre, su color, su grupo, sus divisiones, el contenido que tenían ([histórico](#histórico)) y un shell nuevo en su carpeta. Cerrar la ventana o la app no las olvida; soltarlas, cerrar la pestaña (pide confirmación) o terminar su shell, sí. Si su carpeta no está (un disco sin montar), el shell se abre en `working-directory` o en la personal y se sigue recordando la original hasta que te muevas a otra. Si su shell falla al abrir, sigue guardada. Se guardan en `~/.local/state/antterm/tabs`, o en `$XDG_STATE_HOME/antterm/tabs`.
+Pinned tabs come back when you open antTerm, with their name, color, group, splits, the contents they had ([history](#history)), and a new shell in their folder. Closing the window or the app doesn’t forget them; unpinning them, closing the tab (it asks for confirmation), or ending its shell does. If its folder isn’t there (an unmounted drive), the shell opens in `working-directory` or your home folder, and the original is still remembered until you move to another one. If its shell fails to open, it stays saved. They’re stored in `~/.local/state/antterm/tabs`, or in `$XDG_STATE_HOME/antterm/tabs`.
 
-### Histórico
+### History
 
-Como el de un navegador: las pestañas que cierras, a propósito o por error, se pueden volver a abrir durante un mes con lo que se veía en ellas.
+Like a browser’s: tabs you close, on purpose or by mistake, can be reopened for a month with what was on screen.
 
-- **Reabrir la última:** ⌘⇧T (Ctrl+Mayús+Z en Linux). Repetido, sigue hacia atrás. Lo que se cerró a la vez, como una ventana entera, vuelve junto.
-- **Verlo todo:** ⌘Y (Ctrl+Mayús+H en Linux). Lista por días con vista previa; el buscador mira en nombres, carpetas, comandos y contenido. Intro o doble clic reabre la elegida.
-- **Al volver a abrir antTerm,** un aviso ofrece las pestañas de la última vez, también tras un cuelgue. Después sigue en el menú: «Reabrir las de la última vez».
+- **Reopen the last one:** ⌘⇧T (Ctrl+Shift+Z on Linux). Repeat it to keep going back. What was closed at once, such as a whole window, comes back together.
+- **See everything:** ⌘Y (Ctrl+Shift+H on Linux). A list by day with a preview; the search looks at names, folders, commands, and contents. Return or a double-click reopens the selected one.
+- **When you open antTerm again,** a notice offers the tabs from last time, even after a crash. Later it stays in the menu: “Reopen tabs from last time”.
 
-Vuelven el nombre, el color, el grupo, las divisiones y el texto con sus colores; debajo, una línea con la fecha y un shell nuevo en la misma carpeta. No se ejecuta nada: los programas que hubiera en marcha no vuelven, y las tarjetas anteriores se ven como texto normal. Las pestañas en las que no se ejecutó nada no se guardan.
+The name, color, group, splits, and colored text come back; below them, a line with the date and a new shell in the same folder. Nothing is run: programs that were running don’t come back, and earlier cards show as plain text. Tabs where nothing was run aren’t saved.
 
-**Privacidad.** El contenido se guarda en `~/.local/state/antterm/history` (o `$XDG_STATE_HOME/antterm/history`), legible solo por tu usuario pero **sin cifrar**: incluye todo lo que salió en pantalla, también claves si las hubo. Limpiar la pantalla (⌘K, Ctrl+Mayús+K en Linux) lo borra también del disco; en la ventana del histórico se borra una pestaña o todas. Con `tab-history = false` no se guarda nada y se borra lo guardado de las pestañas abiertas; las fijadas vuelven entonces sin contenido.
+**Privacy.** Contents are saved in `~/.local/state/antterm/history` (or `$XDG_STATE_HOME/antterm/history`), readable only by your user but **unencrypted**: this includes everything that appeared on screen, including any passwords or keys that were shown. Clearing the screen (⌘K, Ctrl+Shift+K on Linux) also deletes it from disk; in the history window you can delete one tab or all of them. With `tab-history = false` nothing is saved and what was saved from open tabs is deleted; pinned tabs then come back without contents.
 
-Por panel se guardan las últimas 10.000 líneas, hasta 4 MB, diez segundos después de un cambio (más espaciado si no para de escribir) y al cerrar. Lo cerrado se conserva 30 días y hasta 500 MB: `tab-history-days` y `tab-history-size`.
+For each pane, the last 10,000 lines are saved, up to 4 MB, ten seconds after a change (less often if it never stops writing) and on closing. Closed tabs are kept for 30 days and up to 500 MB: `tab-history-days` and `tab-history-size`.
 
-Elegir la posición en el menú cambia solo esa línea de tu configuración. Si el archivo es de solo lectura, se aplica en esa sesión y te avisa. Las acciones `rename_tab`, `toggle_tab_pin`, `tab_color:red` (o `none`) y `tab_position:left` no tienen atajo; puedes ponérselo:
+Choosing the position in the menu changes only that line of your configuration. If the file is read-only, it applies to that session and you’re told. The `rename_tab`, `toggle_tab_pin`, `tab_color:red` (or `none`), and `tab_position:left` actions have no shortcut; you can give them one:
 
 ```ini
 keybind = cmd+shift+r=rename_tab
 ```
 
-### Tareas del proyecto
+### Project tasks
 
-⌘R (Ctrl+Mayús+R en Linux) enseña lo que se puede lanzar en la carpeta del panel, con un buscador. Intro o doble clic ejecuta la elegida; ⌘Intro (Ctrl+Intro), en otra pestaña. Delante van las últimas que lanzaste: ⌘R e Intro repite la última. Abajo se ve siempre el comando exacto.
+⌘R (Ctrl+Shift+R on Linux) shows what can be run in the pane’s folder, with a search field. Return or a double-click runs the selected one; ⌘Return (Ctrl+Enter), in another tab. The last ones you ran come first: ⌘R and Return repeats the last one. The exact command is always shown at the bottom.
 
-| Archivo | Tareas |
+| File | Tasks |
 |---|---|
-| `package.json` | Sus `scripts`, con npm, pnpm, yarn o bun según `packageManager` o el archivo de bloqueo |
-| `Makefile` | Objetivos, con el comentario de encima o `## texto` como descripción |
-| `justfile` | Recetas públicas |
-| `Taskfile.yml` | Tareas que no son internas |
-| `Cargo.toml`, `go.mod`, `Package.swift` | Compilar, probar y ejecutar |
-| `composer.json` | Sus `scripts` |
+| `package.json` | Its `scripts`, with npm, pnpm, yarn, or bun depending on `packageManager` or the lock file |
+| `Makefile` | Targets, with the comment above or `## text` as the description |
+| `justfile` | Public recipes |
+| `Taskfile.yml` | Tasks that aren’t internal |
+| `Cargo.toml`, `go.mod`, `Package.swift` | Build, test, and run |
+| `composer.json` | Its `scripts` |
 
-- **Carpetas:** la del panel, las de encima hasta la raíz del repositorio y las que cuelgan directamente de ella. El shell no cambia de sitio: se usa la opción de cada herramienta, como `npm --prefix`.
-- **Dónde se ejecuta:** en el panel si su prompt está vacío. Si hay un programa en marcha o algo escrito, en una pestaña nueva; también si las [tarjetas](#tarjetas-de-comandos) están apagadas, porque sin ellas no se sabe. (Sin tarjetas, con fish o con un shell antiguo como el bash de macOS, la pestaña se abre pero la tarea no se escribe.)
-- **Con parámetros:** una receta de just que los necesita lleva «…» y se escribe sin ejecutar, para completarla.
+- **Folders:** the pane’s, those above it up to the root of the repository, and those directly inside the root. The shell doesn’t move: each tool’s own option is used, such as `npm --prefix`.
+- **Where it runs:** in the pane if its prompt is empty. If a program is running or something is typed, in a new tab; also if [cards](#command-cards) are off, because without them there’s no way to know. (Without cards, with fish or an old shell such as macOS’s bash, the tab opens but the task isn’t typed.)
+- **With parameters:** a just recipe that needs them has “…” and is typed without running, so you can complete it.
 
-Abrir la lista solo lee archivos, no ejecuta nada del proyecto. Por eso no salen las tareas que un archivo incluye de otro.
+Opening the list only reads files; it doesn’t run anything from the project. That’s why tasks that one file includes from another don’t appear.
 
-### Avisos
+### Notifications
 
-Cuando un comando que tardó 10 segundos o más acaba en una pestaña que no estás mirando, antTerm envía un aviso del sistema («✓ npm test», «Terminó · 2 min 14 s · web · ~/web») y deja una marca en la pestaña: ✓ si fue bien, ✗ si falló, ● si lo pidió un programa. Al pulsar el aviso se abre esa pestaña y ese panel. Al mirar la pestaña, la marca y el aviso se quitan.
+When a command that took 10 seconds or more finishes in a tab you aren’t looking at, antTerm sends a system notification (“✓ npm test”, “Finished · 2 min 14 s · web · ~/web”) and leaves a mark on the tab: ✓ if it went well, ✗ if it failed, ● if a program asked for it. Clicking the notification opens that tab and pane. When you look at the tab, the mark and the notification go away.
 
-Se considera que la miras si es la elegida en la ventana activa, aunque el comando corra en otro panel de la misma pestaña. No se avisa si lo cortas con Ctrl+C. Con una sola pestaña, arriba y sin fijar, nombre ni color, no hay barra ni, por tanto, marca: solo el aviso.
+You’re considered to be looking at it if it’s the selected tab in the active window, even if the command runs in another pane of the same tab. You aren’t notified if you stop it with Ctrl+C. With a single tab, at the top and with no pin, name, or color, there’s no bar and so no mark: only the notification.
 
-| Opción | De serie | |
+| Option | Default | |
 |---|---|---|
-| `command-notifications` | `true` | Avisar al acabar un comando |
-| `command-notifications-after` | `10` | Desde cuántos segundos, de 1 a 86400 |
-| `program-notifications` | `true` | Los que piden los programas |
+| `command-notifications` | `true` | Notify when a command finishes |
+| `command-notifications-after` | `10` | After how many seconds, from 1 to 86400 |
+| `program-notifications` | `true` | Those that programs ask for |
 
-- **Al acabar un comando:** lo dice el shell, así que hace falta lo mismo que para las [tarjetas](#tarjetas-de-comandos): zsh, bash o fish con `command-cards = true`. Dentro de SSH o tmux cuenta la sesión entera. Si un programa a pantalla completa muere sin restaurarla (vim con la conexión SSH caída), el final no se detecta.
-- **Pedidos por programas:** con `OSC 9 ; texto` u `OSC 777 ; notify ; título ; texto`, también por SSH. Por ejemplo, `printf '\e]9;Listo\a'`. Uno cada 5 segundos por panel; si llegan más, se enseña el último.
-- **Permiso:** macOS lo pide con el primer aviso. Si lo niegas, queda la marca; se cambia en Ajustes ▸ Notificaciones. En Linux, GNOME exige tener instalado el archivo `.desktop` (lo hace `linux/install.sh`).
-- **Privacidad:** el aviso enseña el comando y la carpeta, también en la pantalla bloqueada si el sistema lo permite.
+- **When a command finishes:** the shell says so, so it needs the same as [cards](#command-cards): zsh, bash, or fish with `command-cards = true`. Inside SSH or tmux the whole session counts. If a full-screen program dies without restoring the screen (vim when the SSH connection drops), the end isn’t detected.
+- **Asked for by programs:** with `OSC 9 ; text` or `OSC 777 ; notify ; title ; text`, also over SSH. For example, `printf '\e]9;Done\a'`. One every 5 seconds per pane; if more arrive, the last one is shown.
+- **Permission:** macOS asks for it with the first notification. If you deny it, you still get the mark; change it in Settings ▸ Notifications. On Linux, GNOME requires the `.desktop` file to be installed (`linux/install.sh` does it).
+- **Privacy:** the notification shows the command and the folder, also on the lock screen if the system allows it.
 
-### Panel Git
+### Git panel
 
-Al entrar con `cd` en un repositorio aparece un panel a la derecha (si la ventana mide al menos 700 puntos). ⌘⌥G lo muestra u oculta; el divisor se puede arrastrar. Se actualiza solo cuando cambian los archivos, también si usas `git` en el terminal.
+When you `cd` into a repository, a panel appears on the right (if the window is at least 700 points wide). ⌘⌥G shows or hides it; you can drag the divider. It updates by itself when files change, also if you use `git` in the terminal.
 
-- **Origen de la rama:** de qué rama sale, en qué commit se bifurcó y cuántos commits lleva cada lado. Git no guarda ese dato: se toma de `gh-merge-base`, del reflog o, si no hay nada mejor, de la rama principal («origen supuesto»). Puedes elegir otra base; la elección dura mientras sigas en ese repositorio.
-- **Grafo:** rama actual y su origen, todas las ramas o comparación con otra. Clic selecciona, ⌘clic selecciona varios y doble clic muestra los cambios. Permite cherry-pick (varios, en orden cronológico), revertir y crear ramas; el menú contextual añade más.
-- **Cambios:** preparar y quitar archivos, ver diffs, descartar, commit (⌘↩), enmendar, y commit y push. Si hay un conflicto ofrece continuar, omitir o abortar.
-- **PR:** estado, revisión y checks de la PR de la rama, y formulario para crearla con [`gh`](https://cli.github.com) y la sesión que ya tengas. Sin `gh`, o en GitLab y Bitbucket, abre la página web de creación.
-- **Remoto:** fetch, pull (solo avance rápido; rebase y merge en el menú •••), push y stash.
+- **Base branch:** which branch it comes from, at which commit it forked, and how many commits each side has. Git doesn’t record this: it’s taken from `gh-merge-base`, the reflog or, if there’s nothing better, the main branch (“assumed base”). You can choose another base; the choice lasts while you stay in that repository.
+- **Graph:** the current branch and its base, all branches, or a comparison with another one. Click selects, ⌘-click selects several, and double-click shows the changes. You can cherry-pick (several, in chronological order), revert, and create branches; the context menu adds more.
+- **Changes:** stage and unstage files, view diffs, discard, commit (⌘↩), amend, and commit and push. If there’s a conflict, it offers to continue, skip, or abort.
+- **PR:** state, review, and checks of the branch’s PR, and a form to create it with [`gh`](https://cli.github.com) and the session you already have. Without `gh`, or on GitLab and Bitbucket, it opens the web page for creating it.
+- **Remote:** fetch, pull (fast-forward only; rebase and merge in the ••• menu), push, and stash.
 
-Fetch, pull, push y la creación de PR solo ocurren si los pides. La única consulta de red automática es leer la PR de la rama en GitHub con `gh` (se desactiva con `git-pull-requests = false`). Push siempre publica en una rama remota del mismo nombre, nunca en otra que figure como upstream. Descartar, revertir, rebase, abortar, deshacer commit, forzar push (con `--force-with-lease`) y crear PR piden confirmación. Los archivos nuevos descartados van a la Papelera.
+Fetch, pull, push, and PR creation only happen if you ask for them. The only automatic network request is reading the branch’s PR on GitHub with `gh` (turn it off with `git-pull-requests = false`). Push always publishes to a remote branch with the same name, never to another one set as upstream. Discard, revert, rebase, abort, undo commit, force push (with `--force-with-lease`), and create PR ask for confirmation. Discarded new files go to the Trash.
 
-### Atajos
+### Shortcuts
 
-| Acción | Atajo |
+| Action | Shortcut |
 |---|---|
-| Ventana / pestaña nueva | ⌘N / ⌘T |
-| Dividir a la derecha / abajo | ⌘D / ⌘⇧D |
-| Cerrar panel / pestaña / ventana | ⌘W / ⌘⌥W / ⌘⇧W |
-| Reabrir pestaña cerrada / histórico | ⌘⇧T / ⌘Y |
-| Tareas del proyecto | ⌘R |
-| Cambiar de pestaña | ⌃Tab, ⌃⇧Tab, ⌘1…⌘8, ⌘9 (última) |
-| Moverse entre paneles | ⌘⌥ flechas |
-| Redimensionar / igualar / ampliar panel | ⌘⌃ flechas / ⌘⌃0 / ⌘⇧↩ |
-| Copiar / pegar / seleccionar todo | ⌘C / ⌘V / ⌘A |
-| Mostrar u ocultar el panel Git | ⌘⌥G |
-| Buscar; más antiguo / más reciente | ⌘F; ⌘G / ⌘⇧G |
-| Tarjeta anterior / siguiente | ⌘↑ / ⌘↓ |
-| Error siguiente / anterior | ⌘E / ⌘⇧E |
-| Abrir un enlace o un archivo | ⌘clic |
-| Tamaño de letra | ⌘+ / ⌘− / ⌘0 |
-| Limpiar pantalla e historial | ⌘K |
-| Abrir / recargar configuración | ⌘, / ⌘⇧, |
+| New window / tab | ⌘N / ⌘T |
+| Split right / down | ⌘D / ⌘⇧D |
+| Close pane / tab / window | ⌘W / ⌘⌥W / ⌘⇧W |
+| Reopen closed tab / history | ⌘⇧T / ⌘Y |
+| Project tasks | ⌘R |
+| Switch tabs | ⌃Tab, ⌃⇧Tab, ⌘1…⌘8, ⌘9 (last) |
+| Move between panes | ⌘⌥ arrows |
+| Resize / equalize / zoom pane | ⌘⌃ arrows / ⌘⌃0 / ⌘⇧↩ |
+| Copy / paste / select all | ⌘C / ⌘V / ⌘A |
+| Show or hide the Git panel | ⌘⌥G |
+| Find; older / newer | ⌘F; ⌘G / ⌘⇧G |
+| Previous / next card | ⌘↑ / ⌘↓ |
+| Next / previous error | ⌘E / ⌘⇧E |
+| Open a link or a file | ⌘-click |
+| Text size | ⌘+ / ⌘− / ⌘0 |
+| Clear screen and scrollback | ⌘K |
+| Open / reload configuration | ⌘, / ⌘⇧, |
 
-⇧ al arrastrar selecciona texto aunque el programa use el ratón. ⌘clic abre enlaces.
+⇧ while dragging selects text even if the program uses the mouse. ⌘-click opens links.
 
-### Configuración
+### Configuration
 
-La app lee `~/.config/antterm/config` (o `$XDG_CONFIG_HOME/antterm/config`). El archivo solo se crea si eliges «Abrir configuración…». El formato es `clave = valor`, con nombres de Ghostty cuando el significado coincide. Todas las opciones están en [Resources/config.example](Resources/config.example).
+The app reads `~/.config/antterm/config` (or `$XDG_CONFIG_HOME/antterm/config`). The file is created the first time you choose “Open configuration…” or change the tab bar from the menu. The format is `key = value`, with Ghostty’s names where the meaning matches. It’s created in the app’s language; one you already have isn’t touched. All the options are in [Resources/config.example](Resources/config.example).
 
 ```ini
 font-family = Menlo
@@ -241,221 +242,227 @@ macos-option-as-alt = left
 keybind = cmd+ctrl+e=equalize_splits
 ```
 
-`font-family` admite una familia o una familia con su peso (`Fira Code Light`). Si no está instalada, se usa la del sistema y antTerm avisa al arrancar.
+`font-family` takes a family or a family with its weight (`Fira Code Light`). If it isn’t installed, the system font is used and antTerm tells you at startup.
 
-**Iconos del prompt.** Las flechas y la rama de temas como agnoster las dibuja antTerm, con cualquier fuente. Los demás iconos de Powerlevel10k, Starship y similares salen de cualquier [Nerd Font](https://www.nerdfonts.com) instalada, aunque la del terminal sea otra; si no hay ninguna, se ve un cuadro.
+**Language.** antTerm appears in English or Spanish, depending on the system language; if it’s neither, in English. To choose, set `language = en` or `language = es`; it takes effect after a restart. It doesn’t change the language of the programs you run, and Git’s replies may appear in another one.
 
-Para usar otro archivo: `open -n build/antTerm.app --args --config /ruta/config`.
+**Prompt icons.** The arrows and branch in themes such as agnoster are drawn by antTerm, with any font. The other icons in Powerlevel10k, Starship, and the like come from any installed [Nerd Font](https://www.nerdfonts.com), even if the terminal’s font is a different one; if there’s none, you see a box.
 
-## Arquitectura
+To use another file: `open -n build/antTerm.app --args --config /path/config`.
+
+## Architecture
 
 ```
-teclado/ratón → TerminalView → Session → PTY → shell
-                                  ↑ hilo lector
-pantalla ← Metal ← Renderer ← Terminal (estado VT, protegido por un cerrojo)
+keyboard/mouse → TerminalView → Session → PTY → shell
+                                    ↑ reader thread
+screen ← Metal ← Renderer ← Terminal (VT state, protected by a lock)
 
-Session y Terminal son envoltorios de Swift; el PTY, los hilos y el estado viven en Rust.
+Session and Terminal are Swift wrappers; the PTY, threads, and state live in Rust.
 ```
 
-| Ruta | Contenido |
+| Path | Contents |
 |---|---|
-| `rust/core` | Motor: analizador, pantalla, historial, selección, codificación de entrada, sesión, configuración y Git; sin interfaz |
-| `rust/ffi`, `Sources/CAnt` | El motor como biblioteca estática con funciones de C, y su cabecera |
-| `Sources/AntBridge` | Paso de datos entre Swift y Rust |
-| `Sources/TerminalCore` | El terminal, las sesiones y la configuración como tipos de Swift, y el árbol de divisiones; sin AppKit |
-| `Sources/GitKit` | Repositorio, PR y grafo como tipos de Swift; sin interfaz |
-| `Sources/antTerm` | Ventanas, vista, menús, panel Git (SwiftUI), atlas de glifos (CoreText), render (Metal) y prueba de humo |
-| `Tools` | Compilación, pruebas y tablas Unicode |
-| `Resources` | Icono (`antTerm.png` es el original), `Info.plist` y configuración de ejemplo |
+| `rust/core` | Engine: parser, screen, scrollback, selection, input encoding, session, configuration, and Git; no interface |
+| `rust/ffi`, `Sources/CAnt` | The engine as a static library with C functions, and its header |
+| `Sources/AntBridge` | Data passing between Swift and Rust |
+| `Sources/TerminalCore` | The terminal, sessions, and configuration as Swift types, and the split tree; no AppKit |
+| `Sources/GitKit` | Repository, PR, and graph as Swift types; no interface |
+| `Sources/antTerm` | Windows, view, menus, Git panel (SwiftUI), glyph atlas (CoreText), rendering (Metal), and smoke test |
+| `Tools` | Build, tests, and Unicode tables |
+| `Resources` | Icon (`antTerm.png` is the original), `Info.plist`, and example configuration in both languages |
 
-Cada panel tiene un hilo que lee el PTY y actualiza el estado; el hilo principal dibuja, como máximo, una vez por refresco de pantalla. Sin cambios no dibuja, salvo el parpadeo del cursor.
+Each pane has a thread that reads the PTY and updates the state; the main thread draws at most once per screen refresh. With no changes it doesn’t draw, except for the cursor blinking.
 
-El panel Git ejecuta el `git` instalado en una cola aparte, sin pasar por un shell. Las lecturas automáticas no toman bloqueos ni ejecutan `fsmonitor`, diffs externos o verificadores de firma definidos por el repositorio. La primera acción lee el `PATH` de tu shell de inicio para que los hooks encuentren sus herramientas.
+The Git panel runs the installed `git` on a separate queue, without going through a shell. Automatic reads take no locks and don’t run `fsmonitor`, external diffs, or signature verifiers set by the repository. The first action reads the `PATH` from your login shell so that hooks can find their tools.
 
-## Pruebas
+Code comments and internal documents are in Spanish.
+
+## Tests
 
 ```bash
 Tools/test.sh
 ```
 
-Primero pasa las 299 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 95 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+First it runs the 333 Rust engine tests that apply to macOS, cards included, and then 98 in Swift, which exercise all of it through the wrappers: VT sequences, Unicode, scrollback, input, configuration, splits, random input, and Git (temporary repositories with on-disk remotes). Sixteen of the Swift ones run processes in real PTYs, including zsh, vim, Neovim, less, top, and curses. The Neovim one is skipped if it isn’t in `/opt/homebrew/bin`; the curses one needs `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 575 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+The smoke test opens the real app for a few seconds and makes 577 checks with keyboard and mouse events: commands, cards, Ctrl+C, copy/paste, search, vim, resizing, splits, tabs, history, notifications (without sending them), project tasks, and the Git panel. The PR part uses a simulated `gh`; no real PR has been created. It saves screenshots of the rendering and uses a private clipboard. The events are synthetic: it’s no substitute for using it by hand, especially with an IME, several monitors, or full screen.
 
-Con `ANTTERM_LANGUAGE=en` hace otro recorrido, más corto: abre menús, pestañas, histórico, tareas y panel Git, y falla si encuentra un texto en español o una clave sin traducir. Los textos de SwiftUI no se pueden leer desde dentro, así que hay que mirar sus capturas.
+With `ANTTERM_LANGUAGE=en` it takes another, shorter path: it opens menus, tabs, history, tasks, and the Git panel, and fails if it finds Spanish text or an untranslated key. SwiftUI text can’t be read from inside, so you have to look at its screenshots.
 
 ```bash
 ANTTERM_LANGUAGE=en build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo-en
 ```
 
-Última medición de referencia (M3 Pro): `seq 1 400000` en 0,5 s. Preparar un fotograma de 100×60 con 10 tarjetas cuesta 0,026 ms de CPU con líneas cortas, como las de `seq`, y de 0,045 a 0,050 ms con líneas largas, como las de `ls -l`. No se ha comparado con Ghostty.
+Last reference measurement (M3 Pro): `seq 1 400000` in 0.5 s. Preparing a 100×60 frame with 10 cards costs 0.026 ms of CPU with short lines, like those from `seq`, and 0.045 to 0.050 ms with long lines, like those from `ls -l`. It hasn’t been compared with Ghostty.
 
-## Limitaciones frente a Ghostty
+## Limitations compared with Ghostty
 
-Ghostty es mucho más maduro, completo y probado. antTerm no tiene:
+Ghostty is much more mature, complete, and tested. antTerm doesn’t have:
 
-- ligaduras ni shaping de texto complejo (árabe, índicos) o bidireccional;
-- imágenes (Kitty, Sixel, iTerm2);
-- integración con `sudo` y `ssh`, ni mover el cursor del prompt con un clic. Al cambiar el ancho, un prompt largo puede dejar restos;
-- plegar tarjetas ni guardarlas al cerrar;
-- terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, paleta de comandos, inspector, AppleScript, entrada segura de teclado ni revivir los programas de una sesión anterior;
-- catálogo de temas (solo hay tres), desenfoque de fondo, actualizaciones ni notarización;
-- versión para Windows.
+- ligatures or shaping for complex (Arabic, Indic) or bidirectional text;
+- images (Kitty, Sixel, iTerm2);
+- `sudo` and `ssh` integration, or moving the prompt cursor with a click. When the width changes, a long prompt can leave remnants;
+- collapsing cards or saving them on close;
+- its own terminfo (it uses `TERM=xterm-256color`), a drop-down quick terminal, a command palette, an inspector, AppleScript, secure keyboard entry, or reviving programs from a previous session;
+- a theme catalog (there are only three), background blur, updates, or notarization;
+- a Windows version.
 
-Además:
+Also:
 
-- El protocolo Kitty no informa de pulsaciones de modificadores solos ni distingue el teclado numérico. Los modos rectangulares y la protección de caracteres DEC no están implementados, y no se ha pasado `vttest` ni `esctest`. Todo esto vale también para Linux.
-- La anchura de algunos emoji compuestos puede diferir de la que calcula el shell y descolocar la edición de esa línea.
-- OSC 52 permite copiar, pero no leer el portapapeles.
-- Los atajos con `[` y `]` no son accesibles en algunos teclados, como el español; usa ⌃Tab y ⌘⌥ flechas o reasígnalos.
-- El panel Git no prepara fragmentos sueltos de un archivo, no edita conflictos ni hace rebase interactivo, y no gestiona submódulos. Las claves SSH con contraseña deben estar en el agente. Un filtro `clean` definido en `.git/config` sí puede ejecutarse al leer el estado, como con `git status`.
-- Las pestañas no se pueden sacar a otra ventana. Con dos copias de la app abiertas a la vez, de las fijadas vale lo último que guarde cualquiera de ellas.
-- El panel sigue el directorio del shell, no el de programas o sesiones SSH que ejecutes dentro.
-- El árbol de divisiones es lo único del motor que sigue escrito dos veces (Swift y Rust): en cada sistema organiza vistas de su propia interfaz.
-- La búsqueda y la recomposición recorren todo el historial: con límites muy altos se notarán.
+- The Kitty protocol doesn’t report presses of modifiers alone or tell the numeric keypad apart. Rectangular modes and DEC character protection aren’t implemented, and neither `vttest` nor `esctest` has been run. All of this also applies to Linux.
+- The width of some composite emoji may differ from what the shell calculates and throw off editing of that line.
+- OSC 52 can copy, but not read the clipboard.
+- Shortcuts with `[` and `]` can’t be typed on some keyboards, such as the Spanish one; use ⌃Tab and ⌘⌥ arrows, or remap them.
+- The Git panel doesn’t stage individual hunks of a file, edit conflicts, or do interactive rebases, and it doesn’t manage submodules. SSH keys with a passphrase must be in the agent. A `clean` filter defined in `.git/config` can run when the status is read, as with `git status`.
+- Tabs can’t be moved to another window. With two copies of the app open at once, for pinned tabs whatever either of them saves last wins.
+- The panel follows the shell’s directory, not that of programs or SSH sessions you run inside it.
+- The split tree is the only part of the engine still written twice (Swift and Rust): on each system it arranges views of its own interface.
+- Search and reflow go through the whole scrollback: with very high limits you’ll notice.
 
-## antTerm en Linux
+## antTerm on Linux
 
-Una app GTK 4 sobre el mismo motor: mismas funciones, con las [pestañas](#pestañas), los [avisos](#avisos) y el [histórico](#histórico) (en el menú de la ventana y con clic derecho), las [tarjetas de comandos](#tarjetas-de-comandos), mismo panel Git y el mismo formato de configuración.
+A GTK 4 app on the same engine: the same features, with [tabs](#tabs), [notifications](#notifications), and [history](#history) (in the window menu and with a right-click), [command cards](#command-cards), the same Git panel, and the same configuration format.
 
-### Compilar e instalar
+### Build and install
 
-Requisitos: Rust con Cargo (probado con 1.98), GTK 4.12 o posterior con sus archivos de desarrollo, `pkg-config`, un compilador de C y `git`. La primera compilación descarga de crates.io las versiones fijadas en [rust/Cargo.lock](rust/Cargo.lock) (`gtk4`, `libc` y lo que necesitan).
+Requirements: Rust with Cargo (tested with 1.98), GTK 4.12 or later with its development files, `pkg-config`, a C compiler, and `git`. The first build downloads from crates.io the versions pinned in [rust/Cargo.lock](rust/Cargo.lock) (`gtk4`, `libc`, and what they need).
 
 ```bash
 linux/install.sh
 ```
 
-Instala el programa, el icono y la entrada del menú en `~/.local`. En Debian los paquetes son `libgtk-4-dev pkg-config git`. En NixOS usa el paquete de abajo.
+It installs the program, icon, and menu entry in `~/.local`. The download package includes `instalar.sh`, which does the same without building; `./instalar.sh --uninstall` removes it. On Debian the packages are `libgtk-4-dev pkg-config git`. On NixOS, use the package below.
 
 ```bash
-antterm --working-directory ~/proyecto
+antterm --working-directory ~/project
 ```
 
-`antterm -e programa` abre ese programa en lugar del shell.
+`antterm -e program` opens that program instead of the shell.
 
-### Paquete Nix y antOS
+### Nix package and antOS
 
-`rust/` es un flake con el paquete `antterm` y un overlay. `flake.lock` fija el mismo nixpkgs que antOS. Para construirlo en Linux:
+`rust/` is a flake with the `antterm` package and an overlay. `flake.lock` pins the same nixpkgs as antOS. To build it on Linux:
 
 ```bash
 nix build path:./rust
 ```
 
-Para que sea la terminal de antOS, añade antTerm como entrada en su `flake.nix` y selecciónala en la opción que ya existe:
+To make it the antOS terminal, add antTerm as an input in its `flake.nix` and select it in the option that already exists:
 
 ```nix
-inputs.antterm = { url = "path:/ruta/a/NovaTerminal/rust"; inputs.nixpkgs.follows = "nixpkgs"; };
+inputs.antterm = { url = "path:/path/to/NovaTerminal/rust"; inputs.nixpkgs.follows = "nixpkgs"; };
 
-# en los módulos de la máquina:
+# in the machine’s modules:
 nixpkgs.overlays = [ antterm.overlays.default ];
 services.antos.desktop.terminal = pkgs.antterm;
 ```
 
-El nombre `antterm` debe figurar también en los argumentos de `outputs`. Con una ruta local solo se construye en ese equipo; para la ISO o la CI de antOS, antTerm tendrá que estar en un repositorio Git accesible.
+The name `antterm` must also appear in the arguments of `outputs`. With a local path it only builds on that computer; for the antOS ISO or CI, antTerm will have to be in a reachable Git repository.
 
-### Atajos
+### Shortcuts
 
-| Acción | Atajo |
+| Action | Shortcut |
 |---|---|
-| Ventana / pestaña nueva | Ctrl+Mayús+N / Ctrl+Mayús+T |
-| Dividir a la derecha / abajo | Ctrl+Mayús+O / Ctrl+Mayús+E |
-| Cerrar panel / salir | Ctrl+Mayús+W / Ctrl+Mayús+Q |
-| Reabrir pestaña cerrada / histórico | Ctrl+Mayús+Z / Ctrl+Mayús+H |
-| Tareas del proyecto | Ctrl+Mayús+R |
-| Cambiar de pestaña | Ctrl+Tab, Ctrl+Mayús+Tab, Alt+1…Alt+8, Alt+9 (última) |
-| Moverse entre paneles | Ctrl+Alt+flechas |
-| Redimensionar / igualar / ampliar panel | Ctrl+Alt+Mayús+flechas / Ctrl+Alt+0 / Ctrl+Mayús+Intro |
-| Copiar / pegar / seleccionar todo | Ctrl+Mayús+C / Ctrl+Mayús+V / Ctrl+Mayús+A |
-| Mostrar u ocultar el panel Git | Ctrl+Mayús+G |
-| Buscar | Ctrl+Mayús+F |
-| Tarjeta anterior / siguiente | Ctrl+Mayús+↑ / Ctrl+Mayús+↓ |
-| Error siguiente / anterior | Ctrl+Mayús+J / Ctrl+Alt+J |
-| Abrir un enlace o un archivo | Ctrl+clic |
-| Tamaño de letra | Ctrl++ / Ctrl+− / Ctrl+0 |
-| Limpiar pantalla e historial | Ctrl+Mayús+K |
-| Pantalla completa | F11 |
-| Abrir / recargar configuración | Ctrl+, / Ctrl+Mayús+, |
+| New window / tab | Ctrl+Shift+N / Ctrl+Shift+T |
+| Split right / down | Ctrl+Shift+O / Ctrl+Shift+E |
+| Close pane / quit | Ctrl+Shift+W / Ctrl+Shift+Q |
+| Reopen closed tab / history | Ctrl+Shift+Z / Ctrl+Shift+H |
+| Project tasks | Ctrl+Shift+R |
+| Switch tabs | Ctrl+Tab, Ctrl+Shift+Tab, Alt+1…Alt+8, Alt+9 (last) |
+| Move between panes | Ctrl+Alt+arrows |
+| Resize / equalize / zoom pane | Ctrl+Alt+Shift+arrows / Ctrl+Alt+0 / Ctrl+Shift+Enter |
+| Copy / paste / select all | Ctrl+Shift+C / Ctrl+Shift+V / Ctrl+Shift+A |
+| Show or hide the Git panel | Ctrl+Shift+G |
+| Find | Ctrl+Shift+F |
+| Previous / next card | Ctrl+Shift+↑ / Ctrl+Shift+↓ |
+| Next / previous error | Ctrl+Shift+J / Ctrl+Alt+J |
+| Open a link or a file | Ctrl+click |
+| Text size | Ctrl++ / Ctrl+− / Ctrl+0 |
+| Clear screen and scrollback | Ctrl+Shift+K |
+| Full screen | F11 |
+| Open / reload configuration | Ctrl+, / Ctrl+Shift+, |
 
-El botón central pega la selección. Mayús al arrastrar selecciona texto aunque el programa use el ratón, y Ctrl+clic abre enlaces. En el panel, Ctrl+Intro crea el commit.
+The middle button pastes the selection. Shift while dragging selects text even if the program uses the mouse, and Ctrl+click opens links. In the panel, Ctrl+Enter creates the commit.
 
-La configuración está en `~/.config/antterm/config`; las opciones, en [rust/linux/data/config.example](rust/linux/data/config.example).
+The configuration is in `~/.config/antterm/config`; the options, in [rust/linux/data/config.example](rust/linux/data/config.example). Text that GTK adds on its own always follows the system language.
 
-### Arquitectura
+### Architecture
 
-| Ruta | Contenido |
+| Path | Contents |
 |---|---|
-| `rust/core` | El motor compartido, y las divisiones de la versión de Linux |
-| `rust/linux` | Ventanas, vista, panel Git y prueba interna, en GTK 4 |
-| `linux`, `Tools/linux.sh` | Instalación y entorno de pruebas en un contenedor |
+| `rust/core` | The shared engine, and the splits for the Linux version |
+| `rust/linux` | Windows, view, Git panel, and internal test, in GTK 4 |
+| `linux`, `Tools/linux.sh` | Installation and test environment in a container |
 
-Cada fila se guarda ya dibujada y solo se rehace si cambia; GTK la compone con la GPU cuando está disponible.
+Each row is stored already drawn and only redone if it changes; GTK composites it with the GPU when available.
 
-### Pruebas
+### Tests
 
 ```bash
 Tools/test-linux.sh
 ```
 
-Necesita Podman. La primera vez crea una imagen a partir de `rust:slim` con paquetes de Debian ([linux/Containerfile](linux/Containerfile)). Ejecuta tres grupos y guarda capturas en `build/pruebas-linux`:
+It needs Podman. The first time, it creates an image from `rust:slim` with Debian packages ([linux/Containerfile](linux/Containerfile)). It runs five groups and saves screenshots in `build/pruebas-linux`:
 
-- **Motor:** 310 pruebas con bash, y después las de integración con el shell otra vez con zsh (39) y con fish (43). La de Neovim se omite si no está instalado, como en ese contenedor.
-- **App por dentro:** 693 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto, divisiones y panel Git, con repositorios temporales y un `gh` simulado.
-- **Teclado y ratón:** 148 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
+- **Engine:** 344 tests with bash, and then the shell integration ones again with zsh (39) and fish (43). The Neovim one is skipped if it isn’t installed, as in that container.
+- **App from the inside:** 693 checks, at scale 1 and 1.25, of the terminal and scrolling (with and without cards), command cards, tabs, history, notifications (without sending them), project tasks, splits, and the Git panel, with temporary repositories and a simulated `gh`.
+- **Keyboard and mouse:** 148 checks with a virtual keyboard, mouse, trackpad, and input method on a headless Wayland desktop (sway).
+- **In English:** 169 checks that windows, menus, and questions are translated and fit.
+- **Installers:** 51 checks of installing, removing, and choosing the language, with the system in several languages.
 
-Para construir el paquete Nix en un contenedor y pasar los dos últimos grupos con el resultado (capturas en `build/pruebas-nix`):
+To build the Nix package in a container and run the app-from-the-inside, keyboard and mouse, and English tests against the result (screenshots in `build/pruebas-nix`):
 
 ```bash
 Tools/test-nix.sh
 ```
 
-Usa el nixpkgs incluido en la imagen `nixos/nix` (GTK 4.24), no el fijado en `flake.lock`.
+It uses the nixpkgs included in the `nixos/nix` image (GTK 4.24), not the one pinned in `flake.lock`.
 
-### Velocidad del motor
+### Engine speed
 
-Un M3 Pro, la misma entrada y el mismo programa de medida contra el motor actual y el anterior en Swift, ya retirado:
+An M3 Pro, the same input, and the same measuring program against the current engine and the previous one in Swift, now retired:
 
-| Prueba | Rust | Swift (retirado) |
+| Test | Rust | Swift (retired) |
 |---|---|---|
-| Analizar texto sencillo | 315 MB/s | 193 MB/s |
-| Analizar color y UTF-8 | 167 MB/s | 51 MB/s |
-| `cat` de 12 MB con color, por el PTY | 136 ms | 355 ms |
-| `seq 1 400000`, por el PTY | 380 ms | 370 ms |
-| Buscar en 10 000 líneas | 2,2 ms | 11,7 ms |
-| Leer una pantalla de 200×60 para dibujarla | 6,9 µs | 1,9 µs |
+| Parse plain text | 315 MB/s | 193 MB/s |
+| Parse color and UTF-8 | 167 MB/s | 51 MB/s |
+| `cat` of 12 MB with color, through the PTY | 136 ms | 355 ms |
+| `seq 1 400000`, through the PTY | 380 ms | 370 ms |
+| Search 10,000 lines | 2.2 ms | 11.7 ms |
+| Read a 200×60 screen to draw it | 6.9 µs | 1.9 µs |
 
-### Límites propios de Linux
+### Linux-specific limits
 
-- Solo se ha probado en ARM64, dentro de contenedores de Debian 13 y de Nix, con sway y dibujando por software. Faltan por probar x86_64 (el paquete Nix se evalúa, pero no se ha compilado), una GPU real, X11, GNOME, KDE y un NixOS o antOS arrancado.
-- No se han probado métodos de entrada como IBus o Fcitx, ni emoji y caracteres chinos o japoneses en pantalla: el contenedor no tiene esas fuentes.
-- Los cambios hechos por otros programas en subcarpetas pueden tardar unos 3 segundos en aparecer en el panel, y solo se consultan con la ventana activa.
+- It has only been tested on ARM64, inside Debian 13 and Nix containers, with sway and software rendering. Still to be tested: x86_64 (the Nix package evaluates, but hasn’t been built), a real GPU, X11, GNOME, KDE, and a booted NixOS or antOS.
+- Input methods such as IBus or Fcitx haven’t been tested, nor emoji and Chinese or Japanese characters on screen: the container doesn’t have those fonts.
+- Changes made by other programs in subfolders can take about 3 seconds to appear in the panel, and are only checked while the window is active.
 
-## Publicar una versión
+## Publishing a version
 
-1. Cambia el número en `rust/Cargo.toml`, `rust/ffi/Cargo.toml` y `Resources/Info.plist`, compila para que se actualicen los `Cargo.lock` y súbelo todo.
-2. Sube la etiqueta, con el mismo número:
+1. Change the number in `rust/Cargo.toml`, `rust/ffi/Cargo.toml`, and `Resources/Info.plist`, build so the `Cargo.lock` files are updated, and push everything.
+2. Push the tag, with the same number:
 
 ```bash
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-GitHub pasa las pruebas, compila para Mac y Linux en Intel y ARM, y publica una versión preliminar con [estas notas](.github/notas-release.md). Si algo falla, no se publica nada. Para ensayarlo sin publicar, lanza a mano el flujo «Versión» desde Actions.
+GitHub runs the tests, builds for Mac and Linux on Intel and ARM, and publishes a preview version with [these notes](.github/notas-release.md). If something fails, nothing is published. To rehearse without publishing, run the “Versión” workflow by hand from Actions.
 
-`Tools/paquete.sh` monta en `dist/` el paquete del equipo en el que se ejecuta. La página está en `web/` y se publica sola al cambiarla en `master`.
+`Tools/paquete.sh` puts the package for the computer it runs on in `dist/`. The page is in `web/` (in English, in `web/en/`) and is published automatically when it changes on `master`.
 
-## Licencias
+## Licenses
 
-El código de antTerm se publica con la [licencia Apache 2.0](LICENSE): puedes usarlo, modificarlo y distribuirlo, también en productos comerciales, conservando los avisos de [NOTICE](NOTICE). Salvo que digas otra cosa, lo que aportes al proyecto queda con esa misma licencia.
+antTerm’s code is published under the [Apache 2.0 license](LICENSE): you can use, modify, and distribute it, also in commercial products, keeping the notices in [NOTICE](NOTICE). Unless you say otherwise, what you contribute to the project is under that same license.
 
-**El nombre y el icono no están incluidos.** Puedes distribuir copias sin modificar con ellos, pero una versión modificada debe llevar otro nombre y otro icono. © 2026 Juan Sebastian Vernaza Lopez, todos los derechos reservados sobre `Resources/antTerm.png`, `Resources/antTerm.icns` y `rust/linux/data/icons`.
+**The name and icon aren’t included.** You can distribute unmodified copies with them, but a modified version must use another name and another icon. © 2026 Juan Sebastian Vernaza Lopez, all rights reserved for `Resources/antTerm.png`, `Resources/antTerm.icns`, and `rust/linux/data/icons`.
 
-**De terceros.** La app de macOS usa frameworks del sistema y las fuentes instaladas, y enlaza la biblioteca estándar de Rust y el crate `libc`. La de Linux usa GTK (LGPL) como biblioteca del sistema y enlaza además otros crates, entre ellos `gtk4`. Las tablas de anchura derivan de la Unicode Character Database (© Unicode, Inc.). Los textos están en [Resources/AVISOS-TERCEROS.txt](Resources/AVISOS-TERCEROS.txt), y los de la biblioteca estándar, en el `COPYRIGHT-library.html` que `Tools/build.sh` copia de tu versión de Rust. Quien distribuya binarios debe incluir ambos junto a `LICENSE` y `NOTICE`.
+**Third party.** The macOS app uses system frameworks and the installed fonts, and links the Rust standard library and the `libc` crate. The Linux app uses GTK (LGPL) as a system library and also links other crates, among them `gtk4`. The width tables derive from the Unicode Character Database (© Unicode, Inc.). The texts are in [Resources/AVISOS-TERCEROS.txt](Resources/AVISOS-TERCEROS.txt), and those for the standard library, in the `COPYRIGHT-library.html` that `Tools/build.sh` copies from your version of Rust. Anyone distributing binaries must include both along with `LICENSE` and `NOTICE`.
 
-Si cambian las dependencias, regenera los avisos (con `--check` solo se comprueban):
+If the dependencies change, regenerate the notices (with `--check` they’re only checked):
 
 ```bash
 Tools/linux.sh python3 /src/Tools/licencias.py > Resources/AVISOS-TERCEROS.txt

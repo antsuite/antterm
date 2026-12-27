@@ -89,7 +89,7 @@ pub async fn tabs(t: &Test) {
             }
         };
         t.until(&format!("posición {p}"), || at(p)).await;
-        t.check("queda en la configuración", text().contains(&format!("\ntab-position = {p}\n")) && text().contains("# font-family"));
+        t.check("queda en la configuración", text().contains(&format!("\ntab-position = {p}\n")) && text().contains("# font-family") && text().starts_with("# Configuración de antTerm."));
         t.until("y el foco sigue en el terminal", || t.focused()).await
     }
     // El usuario del contenedor es root: por eso cuenta el permiso y no si se puede escribir.

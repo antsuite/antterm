@@ -225,7 +225,7 @@ impl App {
         self.config.replace(c.clone());
         self.show_bar();
         self.windows.borrow().iter().for_each(|w| w.place_bar(&c));
-        if let Err(e) = Config::save_value(&Config::default_path(), key, value, include_str!("../data/config.example")) {
+        if let Err(e) = Config::save_value(&Config::default_path(), key, value, template()) {
             self.alert(t!("app.config_not_saved"), &format!("{e}\n{}", t!("app.this_session_only")))
         }
     }
@@ -288,7 +288,7 @@ impl App {
     fn open_config(self: &Rc<Self>) {
         let path = Config::default_path();
         if !path.exists() {
-            let made = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&path, include_str!("../data/config.example")));
+            let made = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&path, template()));
             if let Err(e) = made {
                 return ui::alert(self.current().map(|w| w.win.clone().upcast()).as_ref(), t!("app.config_not_created"), &e.to_string());
             }
@@ -301,6 +301,13 @@ impl App {
     }
 }
 
+/// Lo que se escribe al crear la configuración, en el idioma de la app.
+fn template() -> &'static str {
+    match lang::current() {
+        lang::Lang::Es => include_str!("../data/config.es.example"),
+        lang::Lang::En => include_str!("../data/config.example"),
+    }
+}
 fn parse(args: &[String], cwd: Option<String>) -> Result<Launch, String> {
     // Los lanzadores de escritorio arrancan en «/»: en ese caso se usa la carpeta configurada.
     let mut l = Launch { directory: cwd.filter(|d| d != "/"), ..Default::default() };

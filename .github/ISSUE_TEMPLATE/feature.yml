@@ -1,0 +1,15 @@
+name: Suggest an idea
+description: Something you miss or would change
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: What you’re trying to do
+      description: The situation where you’d need it, rather than the solution.
+    validations: { required: true }
+  - type: textarea
+    id: ahora
+    attributes:
+      label: How you handle it today

@@ -63,7 +63,7 @@ En Linux cambia lo mismo que en español: «Reload with Ctrl+Shift+, (menu ▸ R
 | Ventana de antTerm: a la izquierda, pestañas agrupadas por proyecto; en el centro, comandos en tarjetas, una con un error de compilación; a la derecha, el grafo de ramas de Git. | antTerm window: on the left, tabs grouped by project; in the middle, commands in cards, one with a compile error; on the right, the Git branch graph. |
 | Sabes qué falló sin buscarlo | See what failed without looking for it |
 | Cada tarjeta dice en qué carpeta y rama se ejecutó, cómo terminó y cuánto tardó. Las que fallan llevan el borde rojo. | Each card shows the folder and branch it ran in, how it ended, and how long it took. Failed ones get a red border. |
-| Con ⌘ y un clic en `carrito.swift:4:44` se abre esa línea en tu editor. ⌘E recorre todos los errores sin tocar el ratón. | ⌘-click `cart.swift:4:44` to open that line in your editor. ⌘E steps through every error without touching the mouse. |
+| Con ⌘ y un clic en `carrito.swift:4:44` se abre esa línea en tu editor. ⌘E recorre todos los errores sin tocar el ratón. | ⌘-click `cart.swift:4:42` to open that line in your editor. ⌘E steps through every error without touching the mouse. |
 | Tu shell es el de siempre, con tu prompt, tus alias y tus plugins. Las tarjetas funcionan con zsh, bash 4.4 y fish 4. | It’s still your shell, with your prompt, aliases, and plugins. Cards work with zsh, bash 4.4, and fish 4. |
 | Tres tarjetas de comandos; la segunda, en rojo, muestra «Error 1, 1 ubicación, 0,1 s». | Three command cards; the second, in red, shows “Error 1, 1 location, 0.1 s”. |
 | El repositorio, a la vista | Your repository, in view |
