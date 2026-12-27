@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 mod cards;
+mod english;
 mod files;
 mod history;
 mod notify;
@@ -99,15 +100,19 @@ pub fn start(app: Rc<App>, dir: String) {
     let t = Rc::new(Test { app, dir, mode: Cell::default(), ok: Cell::new(0), bad: Cell::new(0) });
     glib::spawn_future_local(async move {
         std::fs::create_dir_all(&t.dir).unwrap();
-        terminal(&t, false).await;
-        git(&t).await;
-        cards::cards(&t).await;
-        files::files(&t).await;
-        tabs::tabs(&t).await;
-        tabs::groups(&t).await;
-        history::history(&t).await;
-        notify::notify(&t).await;
-        tasks::tasks(&t).await;
+        if lang::current() == lang::Lang::En {
+            english::english(&t).await
+        } else {
+            terminal(&t, false).await;
+            git(&t).await;
+            cards::cards(&t).await;
+            files::files(&t).await;
+            tabs::tabs(&t).await;
+            tabs::groups(&t).await;
+            history::history(&t).await;
+            notify::notify(&t).await;
+            tasks::tasks(&t).await;
+        }
         println!("{} correctas, {} con fallo", t.ok.get(), t.bad.get());
         let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("antterm-prueba-{}", std::process::id())));
         let _ = std::fs::remove_dir_all(home());

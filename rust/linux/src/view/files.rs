@@ -2,6 +2,7 @@
 //! El disco se mira siempre en otro hilo: puede tardar o no responder nunca.
 use super::*;
 use antterm_core::places::errors;
+use antterm_core::t;
 use std::path::{Path, PathBuf};
 
 type Look = Box<dyn FnOnce(&TerminalView)>;
@@ -142,7 +143,7 @@ impl TerminalView {
             match r {
                 Ok(None) => {}
                 Ok(Some(command)) => v.emit(ViewEvent::Run(command, dir)),
-                Err(e) => ui::alert(v.root().and_downcast::<gtk::Window>().as_ref(), "No se pudo abrir el archivo", &e),
+                Err(e) => ui::alert(v.root().and_downcast::<gtk::Window>().as_ref(), t!("terminal.file_not_opened"), &e),
             }
         });
     }

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Dentro del contenedor, a la vez: pruebas del motor (las del shell, con bash y después con zsh y fish), prueba interna de la app (a escala 1 y 1,25) y prueba con teclado y ratón (las pestañas, el histórico y las tareas, aparte).
+# Dentro del contenedor, a la vez: pruebas del motor (las del shell, con bash y después con zsh y fish), prueba interna de la app (a escala 1 y 1,25, y el recorrido en inglés), prueba con teclado y ratón (las pestañas, el histórico y las tareas, aparte) e instaladores.
 export ANT_ROOT=/src ANTTERM_LANGUAGE=es
-out=${1:-/tmp/salida}; mkdir -p "$out/interna" "$out/interna-125" "$out/entrada" /tmp/r && cp -r /src/rust/. /tmp/r && cd /tmp/r
+out=${1:-/tmp/salida}; mkdir -p "$out/interna" "$out/interna-125" "$out/interna-en" "$out/entrada" /tmp/r && cp -r /src/rust/. /tmp/r && cd /tmp/r
 cargo build --locked -p antterm && cargo test --locked -p antterm-core --no-run || exit 1
 app=${CARGO_TARGET_DIR:-target}/debug/antterm
 tests=$(cargo test --locked -p antterm-core --no-run --message-format=json 2> /dev/null | grep -o '"executable":"[^"]*"' | tail -1 | cut -d'"' -f4)
@@ -19,5 +19,7 @@ ANT_SCALE=1.25 /src/linux/desktop.sh timeout 240 "$app" --smoke-test "$out/inter
 /src/linux/desktop.sh timeout 240 /src/linux/input-test.py "$app" "$out/entrada" pestanas > /tmp/5.log 2>&1 & e=$!
 /src/linux/desktop.sh timeout 240 /src/linux/input-test.py "$app" "$out/entrada" historico > /tmp/6.log 2>&1 & f=$!
 /src/linux/desktop.sh timeout 240 /src/linux/input-test.py "$app" "$out/entrada" tareas > /tmp/7.log 2>&1 & g=$!
-bad=0; for p in $a $b $c $d $e $f $g; do wait $p || bad=1; done
-cat /tmp/[1234567].log; exit $bad
+ANTTERM_LANGUAGE=en /src/linux/desktop.sh timeout 240 "$app" --smoke-test "$out/interna-en" > /tmp/8.log 2>&1 & h=$!
+env -u ANTTERM_LANGUAGE /src/linux/test-instalar.sh "$app" > /tmp/9.log 2>&1 & i=$!
+bad=0; for p in $a $b $c $d $e $f $g $h $i; do wait $p || bad=1; done
+cat /tmp/[1-9].log; exit $bad

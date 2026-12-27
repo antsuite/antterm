@@ -13,6 +13,7 @@ use antterm_core::git::head::Place;
 use antterm_core::groups::{arrange, drop_at, labels, move_group, worst, Slot, Target};
 use antterm_core::tabs::{clean_name, moved};
 use antterm_core::{Config, SavedTab, TabColor};
+use antterm_core::t;
 use gtk::{gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -374,7 +375,7 @@ impl Tab {
         }
     }
     fn failed(&self, e: &std::io::Error) {
-        ui::alert(self.window.upgrade().map(|w| w.win.clone().upcast()).as_ref(), "No se pudo abrir el terminal", &e.to_string())
+        ui::alert(self.window.upgrade().map(|w| w.win.clone().upcast()).as_ref(), t!("app.no_terminal"), &e.to_string())
     }
     pub fn close(self: &Rc<Self>, v: &TerminalView) {
         if self.panes.borrow().len() <= 1 {
@@ -432,7 +433,7 @@ fn is_busy(v: &TerminalView) -> bool {
 }
 
 fn running(v: &TerminalView) -> String {
-    format!("«{}» sigue en ejecución y se terminará.", v.session().foreground_name().unwrap_or_else(|| "Un proceso".into()))
+    t!("tabs.still_running", name = v.session().foreground_name().unwrap_or_else(|| t!("tabs.some_process").into()))
 }
 
 impl Window {
@@ -448,12 +449,12 @@ impl Window {
             b.set_action_name(Some("app.do"));
             b
         };
-        bar.pack_start(&button("add", "Nueva pestaña", "new_tab"));
-        let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").tooltip_text("Menú").focus_on_click(false).build();
-        menu.update_property(&[gtk::accessible::Property::Label("Menú")]);
+        bar.pack_start(&button("add", t!("menu.new_tab"), "new_tab"));
+        let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").tooltip_text(t!("menu.main")).focus_on_click(false).build();
+        menu.update_property(&[gtk::accessible::Property::Label(t!("menu.main"))]);
         menu.set_menu_model(Some(&ui::main_menu(&config)));
         bar.pack_end(&menu);
-        bar.pack_end(&button("panel", "Panel Git", "toggle_git_panel"));
+        bar.pack_end(&button("panel", t!("menu.git_panel"), "toggle_git_panel"));
         win.set_titlebar(Some(&bar));
         let split = gtk::Paned::new(gtk::Orientation::Horizontal);
         let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -582,7 +583,7 @@ impl Window {
         let t = match Tab::new(self, app.config(), l) {
             Ok(t) => t,
             Err(e) => {
-                ui::alert(Some(self.win.upcast_ref()), "No se pudo abrir el terminal", &e.to_string());
+                ui::alert(Some(self.win.upcast_ref()), t!("app.no_terminal"), &e.to_string());
                 return None;
             }
         };
@@ -639,7 +640,7 @@ impl Window {
                 true
             }
             Err(e) => {
-                ui::alert(None, "No se pudo abrir una pestaña fijada", &format!("{e}\nSigue guardada para la próxima vez."));
+                ui::alert(None, t!("app.pin_not_opened"), &format!("{e}\n{}", t!("app.pin_kept")));
                 false
             }
         }
@@ -656,10 +657,10 @@ impl Window {
     pub fn show_notice(&self, n: usize) {
         self.hide_notice();
         let b = gtk::Box::builder().css_classes(["ant-notice"]).build();
-        let text = if n == 1 { "Reabrir la pestaña de la última vez".into() } else { format!("Reabrir las {n} pestañas de la última vez") };
+        let text = t!("tabs.reopen_last", n = n);
         let open = gtk::Button::builder().label(text).action_name("app.do").action_target(&"reopen_session".to_variant()).build();
-        let close = gtk::Button::builder().child(&ui::icon("close")).css_classes(["flat"]).tooltip_text("Cerrar aviso").hexpand(true).halign(gtk::Align::End).build();
-        close.update_property(&[gtk::accessible::Property::Label("Cerrar aviso")]);
+        let close = gtk::Button::builder().child(&ui::icon("close")).css_classes(["flat"]).tooltip_text(t!("common.dismiss")).hexpand(true).halign(gtk::Align::End).build();
+        close.update_property(&[gtk::accessible::Property::Label(t!("common.dismiss"))]);
         let app = self.app.clone();
         close.connect_clicked(move |_| app.upgrade().iter().for_each(|a| a.hide_notice()));
         b.append(&open);
@@ -767,7 +768,7 @@ impl Window {
             return;
         }
         let taken: HashSet<String> = self.tabs.borrow().iter().filter_map(|t| t.group.borrow().clone()).collect();
-        let name = (1..).map(|n| if n == 1 { "Grupo".to_string() } else { format!("Grupo {n}") }).find(|n| !taken.contains(n)).unwrap();
+        let name = (1..).map(|n| if n == 1 { t!("tabs.default_group").to_string() } else { t!("tabs.default_group_number", number = n) }).find(|n| !taken.contains(n)).unwrap();
         self.set_group(t, Some(&name));
         adding.iter().for_each(|o| self.set_group(o, Some(&name)));
         self.bar.begin_rename_group(&name)
@@ -842,10 +843,10 @@ impl Window {
         if !pinned && busy.is_none() {
             return self.remove_all(&own);
         }
-        let title = if g.count == 1 { format!("¿Cerrar la pestaña de «{}»?", g.name) } else { format!("¿Cerrar las {} pestañas de «{}»?", g.count, g.name) };
-        let text: Vec<String> = pinned.then(|| "Las fijadas dejarán de abrirse al iniciar antTerm.".to_string()).into_iter().chain(busy.as_ref().map(running)).collect();
+        let title = t!("tabs.close_group", name = g.name, n = g.count);
+        let text: Vec<String> = pinned.then(|| t!("tabs.pins_will_stop").to_string()).into_iter().chain(busy.as_ref().map(running)).collect();
         let (me, at) = (Rc::downgrade(self), self.current().unwrap_or_else(|| own[0].clone()).active());
-        ui::confirm(&at, &title, &text.join("\n"), "Cerrar", move || me.upgrade().iter().for_each(|w| w.remove_all(&own)))
+        ui::confirm(&at, &title, &text.join("\n"), t!("common.close"), move || me.upgrade().iter().for_each(|w| w.remove_all(&own)))
     }
     /// Cambió la carpeta o la rama de una pestaña.
     fn place_changed(&self, t: &Tab) {
@@ -951,7 +952,7 @@ impl Window {
         }
         let busy = t.busy().into_iter().find(|v| v.config().confirm_close).map(|v| format!("\n{}", running(&v))).unwrap_or_default();
         let at = self.current().unwrap_or_else(|| t.clone()).active();
-        ui::confirm(&at, &format!("¿Cerrar la pestaña fijada «{}»?", t.title()), &format!("Dejará de abrirse al iniciar antTerm.{busy}"), "Cerrar", go)
+        ui::confirm(&at, &t!("tabs.close_pinned", title = t.title()), &format!("{}{busy}", t!("tabs.pin_will_stop")), t!("common.close"), go)
     }
     /// Cierra sin preguntar. Si estaba fijada, se olvida.
     pub fn remove(self: &Rc<Self>, t: &Rc<Tab>) {
@@ -997,7 +998,7 @@ impl Window {
     pub fn confirm(&self, busy: Vec<TerminalView>, go: impl FnOnce() + 'static) {
         let Some(v) = busy.first().filter(|v| v.config().confirm_close) else { return go() };
         let at = self.current().map(|t| t.active()).unwrap_or_else(|| v.clone());
-        ui::confirm(&at, "¿Cerrar?", &running(v), "Cerrar", go)
+        ui::confirm(&at, t!("tabs.close"), &running(v), t!("common.close"), go)
     }
     pub fn apply(&self, c: &Rc<Config>) {
         self.menu.set_menu_model(Some(&ui::main_menu(c)));

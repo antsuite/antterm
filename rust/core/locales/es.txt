@@ -16,6 +16,7 @@ common.close = Cerrar
 common.dismiss = Cerrar aviso
 common.nothing_matches = Nada coincide con la búsqueda
 common.searching = Buscando…
+common.ok = Aceptar
 
 config.unreadable = No se pudo leer {path}
 config.read_only = {path} es de solo lectura
@@ -184,6 +185,27 @@ git.stage_file = Preparar {path}
 git.resolve_file = Marcar como resuelto {path}
 git.discard_menu = Descartar…
 git.discard_file = Descartar {path}
+git.minutes_ago = hace {count} min
+git.hours_ago = hace {count} h
+git.days_ago = hace {count} d
+git.weeks_ago = hace {count} sem
+git.months_ago.one = hace 1 mes
+git.months_ago.other = hace {n} meses
+git.years_ago.one = hace 1 año
+git.years_ago.other = hace {n} años
+git.popped = Stash recuperado.
+git.reverted = Cambios revertidos.
+git.choose_base = Elegir origen
+git.base_label = Rama de origen
+git.compare_with = Comparar con
+git.shown_commits = Commits que se muestran
+git.changed_files = Archivos con cambios
+git.unstage = Quitar
+git.stage = Preparar
+git.resolve = Marcar como resuelto
+git.pull_help_linux = Solo avance rápido; hay más opciones en el menú ⋮
+git.graph_help_linux = Clic: seleccionar · Ctrl+clic: varios · doble clic: ver cambios
+git.no_repository_hint_linux = Entra con «cd» en una carpeta con Git y aparecerá aquí.
 
 history.use_failed = No se pudo usar {path}: {error}
 history.create_failed = No se pudo crear {path}: {error}
@@ -204,6 +226,7 @@ history.pinned = Fijada
 history.preview = Vista previa
 history.panes.one = 1 panel
 history.panes.other = {n} paneles
+history.list = Pestañas cerradas
 
 notify.label_done = terminó
 notify.label_failed = falló
@@ -245,6 +268,7 @@ tabs.still_running = «{name}» sigue en ejecución y se terminará.
 tabs.some_process = Un proceso
 tabs.reopen_last.one = Reabrir la pestaña de la última vez
 tabs.reopen_last.other = Reabrir las {n} pestañas de la última vez
+tabs.toggle_pin = Fijar o soltar
 
 # Botones y resultado de una tarjeta: deben caber en su cabecera.
 cards.command = Comando
@@ -315,8 +339,16 @@ app.config_errors = Hay errores en la configuración
 app.config_rest_applied = El resto de opciones se ha aplicado.
 app.font_missing = font-family: «{name}» no está instalada; se usa la del sistema
 app.config_header = # Configuración de antTerm
+app.config_not_created = No se pudo crear la configuración
+app.pin_not_opened = No se pudo abrir una pestaña fijada
+app.pin_kept = Sigue guardada para la próxima vez.
+app.about = Terminal para desarrollo, de la familia antOs y antFlow.
 
 cli.help_mac = antTerm [--config RUTA] [--smoke-test CARPETA] [--version]\nConfiguración: {path}
+cli.needs_command = {option} necesita un comando
+cli.needs_folder = {option} necesita una carpeta
+cli.unknown_option = opción desconocida: {option}
+cli.help_linux = antTerm, terminal para desarrollo.\n\nUso: antterm [opciones] [-e comando [argumentos…]]\n  -d, --working-directory CARPETA  Carpeta inicial\n  -e COMANDO…                      Ejecuta un comando en lugar del shell\n      --smoke-test CARPETA         Prueba automática de la interfaz; guarda capturas\n      --version                    Muestra la versión\n  -h, --help                       Muestra esta ayuda\n\nConfiguración: ~/.config/antterm/config (o la variable ANTTERM_CONFIG)
 
 menu.about = Acerca de antTerm
 menu.open_config = Abrir configuración…
@@ -380,6 +412,10 @@ menu.rename_tab = Renombrar pestaña…
 menu.group_tab = Nuevo grupo con la pestaña…
 menu.tab_color = Color de la pestaña
 menu.minimize = Minimizar
+menu.main = Menú
+menu.tab = Pestaña
+menu.tab_bar = Barra de pestañas
+menu.open_config_linux = Abrir configuración
 
 tasks.title = Tareas de {folder}
 tasks.search = Buscar una tarea
@@ -389,6 +425,7 @@ tasks.type = Escribir
 tasks.run = Ejecutar
 tasks.none = No hay tareas en esta carpeta
 tasks.sources = Se buscan en package.json, Makefile, justfile, Taskfile.yml, Cargo.toml, go.mod, Package.swift y composer.json.
+tasks.list = Tareas
 
 terminal.output_cut = Falta parte de la salida
 terminal.no_output = No hay salida
@@ -406,6 +443,7 @@ terminal.paste_text = El programa actual no admite pegado delimitado: cada líne
 terminal.find = Buscar
 terminal.find_label = Buscar en el terminal
 terminal.label = Terminal
+terminal.open_folder = Abrir carpeta
 
 pr.no_host = El remoto no es un servicio web reconocido, así que no hay PR que mostrar.
 pr.switch = Cambia a una rama de trabajo para ver o crear su PR.
@@ -432,3 +470,8 @@ pr.no_commits = La rama no tiene commits propios todavía.
 pr.title = Título
 pr.description = Descripción de la PR
 pr.create = Crear PR…
+pr.needs_gh_linux = Para gestionar la PR aquí hace falta GitHub y la herramienta «gh».
+pr.title_label = Título de la PR
+
+keys.enter = Intro
+keys.ctrl_enter = Ctrl+Intro

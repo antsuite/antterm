@@ -4,6 +4,7 @@ use crate::window::Window;
 use crate::{ui, App};
 use antterm_core::history::{day_label, short_directory, time_label, unix_now, Entry};
 use antterm_core::{cell, snapshot};
+use antterm_core::t;
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -48,13 +49,13 @@ fn label(text: &str, class: &str) -> gtk::Label {
 }
 impl History {
     pub fn new(app: &Rc<App>) -> Rc<History> {
-        let win = gtk::Window::builder().title("Histórico").css_classes(["antterm", "ant-history"]).default_width(860).default_height(540).build();
-        let entry = gtk::SearchEntry::builder().placeholder_text("Buscar en nombres, carpetas y contenido").search_delay(150).hexpand(true).build();
-        entry.update_property(&[gtk::accessible::Property::Label("Buscar en el histórico")]);
+        let win = gtk::Window::builder().title(t!("history.title")).css_classes(["antterm", "ant-history"]).default_width(860).default_height(540).build();
+        let entry = gtk::SearchEntry::builder().placeholder_text(t!("history.search_hint")).search_delay(150).hexpand(true).build();
+        entry.update_property(&[gtk::accessible::Property::Label(t!("history.search"))]);
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).activate_on_single_click(false).build();
-        list.update_property(&[gtk::accessible::Property::Label("Pestañas cerradas")]);
+        list.update_property(&[gtk::accessible::Property::Label(t!("history.list"))]);
         let preview = gtk::TextView::builder().editable(false).cursor_visible(false).monospace(true).left_margin(10).right_margin(10).top_margin(8).bottom_margin(8).build();
-        preview.update_property(&[gtk::accessible::Property::Label("Vista previa")]);
+        preview.update_property(&[gtk::accessible::Property::Label(t!("history.preview"))]);
         let side = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).width_request(290).build();
         let both = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         both.append(&side);
@@ -62,10 +63,10 @@ impl History {
         both.append(&gtk::ScrolledWindow::builder().child(&preview).hexpand(true).build());
         let message = gtk::Label::builder().css_classes(["dim-label"]).build();
         let stack = gtk::Stack::builder().vexpand(true).build();
-        stack.add_named(&both, Some("lista"));
-        stack.add_named(&message, Some("vacío"));
+        stack.add_named(&both, Some("list"));
+        stack.add_named(&message, Some("empty"));
         let button = |text: &str| gtk::Button::with_label(text);
-        let buttons = [button("Vaciar histórico…"), button("Borrar"), button("Reabrir")];
+        let buttons = [button(t!("history.clear_menu")), button(t!("history.delete")), button(t!("history.reopen"))];
         buttons[2].add_css_class("suggested-action");
         let (top, foot, all) = (gtk::Box::new(gtk::Orientation::Horizontal, 0), gtk::Box::new(gtk::Orientation::Horizontal, 8), gtk::Box::new(gtk::Orientation::Vertical, 0));
         for (b, m) in [(&top, 8), (&foot, 10)] {
@@ -201,8 +202,8 @@ impl History {
         let none = rows.is_empty();
         self.rows.replace(rows);
         self.list.invalidate_headers();
-        self.stack.set_visible_child_name(if none { "vacío" } else { "lista" });
-        self.message.set_label(if empty { "Aún no hay pestañas cerradas" } else if done { "Nada coincide con la búsqueda" } else { "Buscando…" });
+        self.stack.set_visible_child_name(if none { "empty" } else { "list" });
+        self.message.set_label(if empty { t!("history.empty") } else if done { t!("common.nothing_matches") } else { t!("common.searching") });
         self.buttons[0].set_sensitive(!empty);
         self.buttons[1..].iter().for_each(|b| b.set_sensitive(!none));
         let row = self.list.row_at_index(pick as i32);
@@ -220,7 +221,7 @@ impl History {
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         if e.pinned {
             let pin = ui::icon("pin");
-            pin.update_property(&[gtk::accessible::Property::Label("Fijada")]);
+            pin.update_property(&[gtk::accessible::Property::Label(t!("history.pinned"))]);
             top.append(&pin)
         }
         let title = label(&name(e), "");
@@ -229,7 +230,7 @@ impl History {
         top.append(&label(&time_label(e.closed.unwrap_or(e.updated)), "meta"));
         b.append(&top);
         let folder = e.panes.first().and_then(|p| p.directory.as_deref()).map(short_directory).filter(|_| e.name.is_some());
-        let panes = (e.panes.len() > 1).then(|| format!("{} paneles", e.panes.len()));
+        let panes = (e.panes.len() > 1).then(|| t!("history.panes", n = e.panes.len()));
         let detail: Vec<String> = [folder, e.panes.iter().find_map(|p| p.command.clone()), panes].into_iter().flatten().collect();
         if !detail.is_empty() {
             b.append(&label(&detail.join(" · ").replace('\n', " "), "meta"))
@@ -275,7 +276,7 @@ impl History {
             }).await.ok().flatten();
             let (Some(h), Some(panes)) = (me.upgrade().filter(|h| h.look.get() == turn), panes) else { return };
             let b = gtk::TextBuffer::new(None);
-            let folder = gtk::TextTag::builder().name("carpeta").weight(700).scale(0.9).build();
+            let folder = gtk::TextTag::builder().name("folder").weight(700).scale(0.9).build();
             b.tag_table().add(&folder);
             for (i, (dir, runs)) in panes.iter().enumerate() {
                 if panes.len() > 1 {
@@ -334,7 +335,7 @@ impl History {
     }
     pub fn ask_clear(self: &Rc<Self>) {
         let me = Rc::downgrade(self);
-        ui::confirm(&self.entry, "¿Vaciar el histórico?", "Se borran todas las pestañas cerradas y su contenido. No se puede deshacer. Las abiertas no cambian.", "Vaciar", move || {
+        ui::confirm(&self.entry, t!("history.clear_title"), t!("history.clear_text"), t!("history.clear"), move || {
             if let Some((h, app)) = me.upgrade().and_then(|h| Some((h.clone(), h.app.upgrade()?))) {
                 app.recorder.clear();
                 app.warn_history();

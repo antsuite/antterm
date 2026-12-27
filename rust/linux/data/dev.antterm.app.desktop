@@ -2,10 +2,12 @@
 Type=Application
 Name=antTerm
 GenericName=Terminal
-Comment=Terminal con panel Git
+Comment=Terminal with a Git panel
+Comment[es]=Terminal con panel Git
 Exec=antterm
 Icon=dev.antterm.app
 Terminal=false
 StartupNotify=true
 Categories=System;TerminalEmulator;GTK;
-Keywords=shell;consola;terminal;git;
+Keywords=shell;console;terminal;git;
+Keywords[es]=shell;consola;terminal;git;

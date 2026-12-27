@@ -50,17 +50,14 @@ pub fn current() -> Lang {
 }
 
 static CHOSEN: OnceLock<Lang> = OnceLock::new();
-/// Hasta que las dos interfaces estén traducidas, `auto` es español: así no se mezclan idiomas en pantalla.
-const DETECT: bool = false;
 
 /// Fija el idioma. `system`: las lenguas del sistema, por orden de preferencia. Solo cuenta la primera llamada, que debe
 /// hacerse antes de pedir ningún texto; la configuración se lee aparte porque sus errores también se traducen.
 pub fn start(system: &[String]) -> Lang {
     *CHOSEN.get_or_init(|| {
-        let spanish = ["es".to_string()];
         let forced = std::env::var("ANTTERM_LANGUAGE").ok();
         let configured = std::fs::read_to_string(Config::default_path()).ok().and_then(|s| language_in(&s));
-        choose(forced.as_deref(), configured, if DETECT { system } else { &spanish })
+        choose(forced.as_deref(), configured, system)
     })
 }
 /// Manda la variable, luego la configuración y luego el sistema. Si nada coincide, inglés.

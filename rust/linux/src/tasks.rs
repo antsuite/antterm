@@ -4,6 +4,7 @@ use crate::window::Window;
 use crate::{ui, App};
 use antterm_core::history::short_directory;
 use antterm_core::tasks::{find, matching, Task};
+use antterm_core::t;
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -36,21 +37,21 @@ fn label(text: &str, class: &str, end: pango::EllipsizeMode) -> gtk::Label {
 }
 impl Tasks {
     pub fn new(app: &Rc<App>, over: &Rc<Window>, pane: &TerminalView, directory: String) -> Rc<Tasks> {
-        let title = format!("Tareas de {}", short_directory(&directory));
+        let title = t!("tasks.title", folder = short_directory(&directory));
         let win = gtk::Window::builder().title(title).css_classes(["antterm", "ant-history"]).default_width(620).default_height(400).transient_for(&over.win).destroy_with_parent(true).build();
-        let entry = gtk::SearchEntry::builder().placeholder_text("Buscar una tarea").hexpand(true).build();
-        entry.update_property(&[gtk::accessible::Property::Label("Buscar una tarea")]);
+        let entry = gtk::SearchEntry::builder().placeholder_text(t!("tasks.search")).hexpand(true).build();
+        entry.update_property(&[gtk::accessible::Property::Label(t!("tasks.search"))]);
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).activate_on_single_click(false).build();
-        list.update_property(&[gtk::accessible::Property::Label("Tareas")]);
-        let message = gtk::Label::builder().css_classes(["dim-label"]).wrap(true).justify(gtk::Justification::Center).margin_start(20).margin_end(20).label("Buscando…").build();
+        list.update_property(&[gtk::accessible::Property::Label(t!("tasks.list"))]);
+        let message = gtk::Label::builder().css_classes(["dim-label"]).wrap(true).justify(gtk::Justification::Center).margin_start(20).margin_end(20).label(t!("common.searching")).build();
         let stack = gtk::Stack::builder().vexpand(true).build();
-        stack.add_named(&message, Some("vacío"));
-        stack.add_named(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("lista"));
+        stack.add_named(&message, Some("empty"));
+        stack.add_named(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("list"));
         let command = label("", "found", pango::EllipsizeMode::Middle);
         command.set_hexpand(true);
-        let buttons = [gtk::Button::with_label("En otra pestaña"), gtk::Button::with_label("Ejecutar")];
-        buttons[0].set_tooltip_text(Some("Ctrl+Intro"));
-        buttons[1].set_tooltip_text(Some("Intro"));
+        let buttons = [gtk::Button::with_label(t!("tasks.other_tab")), gtk::Button::with_label(t!("tasks.run"))];
+        buttons[0].set_tooltip_text(Some(t!("keys.ctrl_enter")));
+        buttons[1].set_tooltip_text(Some(t!("keys.enter")));
         buttons[1].add_css_class("suggested-action");
         let (top, foot, all) = (gtk::Box::new(gtk::Orientation::Horizontal, 0), gtk::Box::new(gtk::Orientation::Horizontal, 8), gtk::Box::new(gtk::Orientation::Vertical, 0));
         for (b, m) in [(&top, 8), (&foot, 10)] {
@@ -140,12 +141,12 @@ impl Tasks {
             self.list.append(&gtk::ListBoxRow::builder().child(&b).build())
         }
         let text = if self.all.borrow().is_empty() {
-            "No hay tareas en esta carpeta\n\nSe buscan en package.json, Makefile, justfile, Taskfile.yml, Cargo.toml, go.mod, Package.swift y composer.json."
+            format!("{}\n\n{}", t!("tasks.none"), t!("tasks.sources"))
         } else {
-            "Nada coincide con la búsqueda"
+            t!("common.nothing_matches").into()
         };
-        self.message.set_text(text);
-        self.stack.set_visible_child_name(if rows.is_empty() { "vacío" } else { "lista" });
+        self.message.set_text(&text);
+        self.stack.set_visible_child_name(if rows.is_empty() { "empty" } else { "list" });
         self.rows.replace(rows);
         self.list.select_row(self.list.row_at_index(0).as_ref());
         if let Some(a) = self.list.adjustment() {
@@ -162,7 +163,7 @@ impl Tasks {
         let t = self.current();
         self.command.set_text(&t.as_ref().map(|t| t.text()).unwrap_or_default());
         self.buttons.iter().for_each(|b| b.set_sensitive(t.is_some()));
-        self.buttons[1].set_label(if t.is_some_and(|t| t.needs_args) { "Escribir" } else { "Ejecutar" })
+        self.buttons[1].set_label(if t.is_some_and(|t| t.needs_args) { t!("tasks.type") } else { t!("tasks.run") })
     }
     fn step(&self, d: i32) {
         let at = self.list.selected_row().map_or(0, |r| r.index() + d);

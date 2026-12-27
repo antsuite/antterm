@@ -2,7 +2,7 @@
 # Dentro del contenedor de Nix: construye el paquete y prueba el resultado en un escritorio virtual.
 # Usa el nixpkgs incluido en la imagen, no el de flake.lock.
 set -e
-out=${1:-/tmp/salida}; mkdir -p "$out/interna" "$out/entrada"
+out=${1:-/tmp/salida}; mkdir -p "$out/interna" "$out/interna-en" "$out/entrada"
 # En la imagen puede ser un enlace roto; las pruebas entran en esa carpeta.
 [ -d /usr/share ] && [ ! -L /usr/share ] || { rm -f /usr/share; mkdir -p /usr/share; }
 n=path:$(nix-instantiate --find-file nixpkgs)
@@ -20,4 +20,5 @@ bash linux/desktop.sh timeout 240 /nix/antterm-result/bin/antterm --smoke-test $
 FONTCONFIG_FILE=/tmp/fonts.conf bash linux/desktop.sh timeout 240 python3 linux/input-test.py /nix/antterm-result/bin/antterm $out/entrada > /tmp/2.log 2>&1 & b=\$!
 FONTCONFIG_FILE=/tmp/fonts.conf bash linux/desktop.sh timeout 240 python3 linux/input-test.py /nix/antterm-result/bin/antterm $out/entrada pestanas > /tmp/3.log 2>&1 & c=\$!
 FONTCONFIG_FILE=/tmp/fonts.conf bash linux/desktop.sh timeout 240 python3 linux/input-test.py /nix/antterm-result/bin/antterm $out/entrada historico > /tmp/4.log 2>&1 & d=\$!
-bad=0; wait \$a || bad=1; wait \$b || bad=1; wait \$c || bad=1; wait \$d || bad=1; cat /tmp/1.log /tmp/2.log /tmp/3.log /tmp/4.log; exit \$bad"
+ANTTERM_LANGUAGE=en bash linux/desktop.sh timeout 240 /nix/antterm-result/bin/antterm --smoke-test $out/interna-en > /tmp/5.log 2>&1 & e=\$!
+bad=0; wait \$a || bad=1; wait \$b || bad=1; wait \$c || bad=1; wait \$d || bad=1; wait \$e || bad=1; cat /tmp/1.log /tmp/2.log /tmp/3.log /tmp/4.log /tmp/5.log; exit \$bad"

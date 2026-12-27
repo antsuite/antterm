@@ -1,6 +1,7 @@
 //! Panel Git: origen de la rama, grafo, cambios y pull request. Git corre siempre en otro hilo.
 use crate::ui;
 use antterm_core::git::{self, command::login_path, pr, *};
+use antterm_core::t;
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -41,7 +42,7 @@ struct Item {
     plain: bool,
 }
 enum Entry {
-    Header { title: &'static str, count: usize, staged: bool },
+    Header { count: usize, staged: bool },
     File { file: FileChange, staged: bool },
     More(usize),
 }
@@ -184,16 +185,15 @@ fn text_of(v: &gtk::TextView) -> String {
 fn age(date: i64) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let s = now - date;
-    let (n, unit) = match s {
-        ..60 => return "ahora".into(),
-        60..3600 => (s / 60, "min"),
-        3600..86400 => (s / 3600, "h"),
-        86400..604800 => (s / 86400, "d"),
-        604800..2592000 => (s / 604800, "sem"),
-        2592000..31536000 => (s / 2592000, if s / 2592000 == 1 { "mes" } else { "meses" }),
-        _ => (s / 31536000, if s / 31536000 == 1 { "año" } else { "años" }),
-    };
-    format!("hace {n} {unit}")
+    match s {
+        ..60 => t!("git.now").into(),
+        60..3600 => t!("git.minutes_ago", count = s / 60),
+        3600..86400 => t!("git.hours_ago", count = s / 3600),
+        86400..604800 => t!("git.days_ago", count = s / 86400),
+        604800..2592000 => t!("git.weeks_ago", count = s / 604800),
+        2592000..31536000 => t!("git.months_ago", n = s / 2592000),
+        _ => t!("git.years_ago", n = s / 31536000),
+    }
 }
 fn ink(c: &gtk::cairo::Context, i: usize) {
     let (r, g, b) = LANES[i % LANES.len()];
@@ -421,7 +421,7 @@ impl GitPanel {
                     }
                     Some(_) => {}
                     None => {
-                        p.s.borrow_mut().notice = Some(("No se pudo leer el repositorio.".into(), true));
+                        p.s.borrow_mut().notice = Some((t!("git.unreadable").into(), true));
                         p.update(false)
                     }
                 }
@@ -500,7 +500,7 @@ impl GitPanel {
             return;
         }
         let (m, a) = (text_of(&self.w.message), self.w.amend.is_active());
-        self.run("Creando commit…", "Commit creado.", move |r| r.commit(&m, a), move |p, r| {
+        self.run(t!("git.committing"), t!("git.committed"), move |r| r.commit(&m, a), move |p, r| {
             if !r.ok() {
                 return;
             }
@@ -561,58 +561,61 @@ impl GitPanel {
                 self.update(false)
             }
             // Remoto
-            "fetch" => self.run("Descargando…", "Actualizado con el remoto.", |r| r.fetch(), nothing),
+            "fetch" => self.run(t!("git.fetching"), t!("git.fetched"), |r| r.fetch(), nothing),
             "pull" => {
                 let m = match arg {
                     "rebase" => PullMode::Rebase,
                     "merge" => PullMode::Merge,
                     _ => PullMode::FfOnly,
                 };
-                self.run_merge("Integrando cambios…", "Rama actualizada.", move |r| r.pull(m))
+                self.run_merge(t!("git.pulling"), t!("git.pulled"), move |r| r.pull(m))
             }
-            "push" => self.run("Publicando…", "Rama publicada.", fresh_push, |p, _| p.reload_pr()),
+            "push" => self.run(t!("git.pushing"), t!("git.pushed"), fresh_push, |p, _| p.reload_pr()),
             "force-push" => {
                 let b = snap.branch.clone().unwrap_or_default();
-                let text = "Reescribe la rama remota. Se usa --force-with-lease: se rechazará si alguien ha publicado cambios que no tienes.";
-                self.confirm(&format!("¿Forzar el push de «{b}»?"), text, "Forzar push", move |p| p.run("Publicando…", "Rama publicada.", move |r| r.push(&snap, true), nothing))
+                let text = t!("git.force_text");
+                self.confirm(&t!("git.force_title", branch = b), text, t!("git.force"), move |p| p.run(t!("git.pushing"), t!("git.pushed"), move |r| r.push(&snap, true), nothing))
             }
             // Historia
             "undo" => {
-                let warn = if snap.is_published() && snap.ahead == 0 { "\n\nYa está publicado: después tendrás que forzar el push." } else { "" };
-                let text = format!("Sus cambios quedarán preparados para volver a confirmarlos.{warn}");
-                self.confirm("¿Deshacer el último commit?", &text, "Deshacer", move |p| p.run("Deshaciendo…", "Commit deshecho; los cambios siguen preparados.", |r| r.undo_commit(), nothing))
+                let warn = if snap.is_published() && snap.ahead == 0 { format!("\n\n{}", t!("git.undo_published")) } else { String::new() };
+                let text = format!("{}{warn}", t!("git.undo_text"));
+                self.confirm(t!("git.undo_title"), &text, t!("git.undo"), move |p| p.run(t!("git.undoing"), t!("git.undone"), |r| r.undo_commit(), nothing))
             }
-            "stash" => self.run("Guardando en stash…", "Cambios guardados en el stash.", |r| r.stash(), nothing),
-            "stash-pop" => self.run_merge("Recuperando stash…", "Stash recuperado.", |r| r.stash_pop()),
+            "stash" => self.run(t!("git.stashing"), t!("git.stashed"), |r| r.stash(), nothing),
+            "stash-pop" => self.run_merge(t!("git.popping"), t!("git.popped"), |r| r.stash_pop()),
             "switch" => {
                 let (kind, name) = arg.split_once('|').unwrap_or(("local", arg));
                 let b = Branch { name: name.into(), is_remote: kind == "remote" };
                 let locals: Vec<String> = snap.branches.iter().filter(|b| !b.is_remote).map(|b| b.name.clone()).collect();
-                self.run("Cambiando de rama…", "", move |r| r.switch_to(&b, &locals), nothing)
+                self.run(t!("git.switching"), "", move |r| r.switch_to(&b, &locals), nothing)
             }
             "branch" => {
                 let at = commit();
-                let from = at.as_ref().map_or(snap.branch.clone().unwrap_or("HEAD".into()), |c| format!("{} — {}", c.short(), c.subject));
+                let from = match &at {
+                    Some(c) => t!("git.from_commit", commit = c.short(), subject = c.subject),
+                    None => t!("git.from_branch", branch = snap.branch.as_deref().unwrap_or("HEAD")),
+                };
                 let me = Rc::downgrade(self);
-                ui::ask(&self.root, "Nueva rama", &format!("Desde {from}"), "Crear", move |n| {
-                    let (at, done) = (at.as_ref().map(|c| c.id.clone()), format!("Estás en «{n}»."));
+                ui::ask(&self.root, t!("git.new_branch"), &from, t!("git.create"), move |n| {
+                    let (at, done) = (at.as_ref().map(|c| c.id.clone()), t!("git.on_branch", branch = n));
                     if let Some(p) = me.upgrade() {
-                        p.run("Creando rama…", &done, move |r| r.create_branch(&n, at.as_deref()), |_, _| {})
+                        p.run(t!("git.creating_branch"), &done, move |r| r.create_branch(&n, at.as_deref()), |_, _| {})
                     }
                 })
             }
             "detach" => {
                 let Some(c) = commit() else { return };
-                let text = "HEAD quedará fuera de cualquier rama. Crea una si vas a hacer commits.";
-                self.confirm(&format!("¿Ir a {}?", c.short()), text, "Ir al commit", move |p| p.run("Cambiando…", "", move |r| r.detach(&c.id), nothing))
+                let text = t!("git.detach_text");
+                self.confirm(&t!("git.detach_title", commit = c.short()), text, t!("git.detach"), move |p| p.run(t!("git.detaching"), "", move |r| r.detach(&c.id), nothing))
             }
             "pick" => {
                 let c = if arg.is_empty() { self.selected() } else { commit().into_iter().collect() };
                 if c.is_empty() {
                     return;
                 }
-                let done = if c.len() == 1 { format!("Aplicado {}.", c[0].short()) } else { format!("{} commits aplicados.", c.len()) };
-                self.run("Cherry-pick…", &done, move |r| r.cherry_pick(&c), |p, r| {
+                let done = if c.len() == 1 { t!("git.picked_one", commit = c[0].short()) } else { t!("git.picked_many", count = c.len()) };
+                self.run(t!("git.cherry_picking"), &done, move |r| r.cherry_pick(&c), |p, r| {
                     if r.ok() { p.w.selection.unselect_all(); } else { p.show_tab("changes") }
                 })
             }
@@ -621,8 +624,8 @@ impl GitPanel {
                 if c.is_empty() {
                     return;
                 }
-                let title = if c.len() == 1 { format!("¿Revertir {}?", c[0].short()) } else { format!("¿Revertir {} commits?", c.len()) };
-                self.confirm(&title, "Se crearán commits nuevos que deshacen los cambios.", "Revertir", move |p| p.run_merge("Revirtiendo…", "Cambios revertidos.", move |r| r.revert(&c)))
+                let title = if c.len() == 1 { t!("git.revert_one", commit = c[0].short()) } else { t!("git.revert_many", count = c.len()) };
+                self.confirm(&title, t!("git.revert_text"), t!("git.revert"), move |p| p.run_merge(t!("git.reverting"), t!("git.reverted"), move |r| r.revert(&c)))
             }
             "show" => {
                 let c = if arg.is_empty() { self.selected().pop() } else { commit() };
@@ -646,13 +649,13 @@ impl GitPanel {
             }
             "rebase" => {
                 let Some(b) = snap.base.clone() else { return };
-                let warn = if snap.is_published() { " Como ya está publicada, después tendrás que forzar el push." } else { "" };
-                let text = format!("Reescribe los {} commits propios de la rama.{warn}", b.ahead);
-                self.confirm(&format!("¿Rebase sobre {}?", b.name), &text, "Rebase", move |p| p.run_merge("Rebase…", &format!("Rama al día con {}.", b.name), move |r| r.rebase(&b.name)))
+                let warn = if snap.is_published() { format!(" {}", t!("git.rebase_published")) } else { String::new() };
+                let text = t!("git.rebase_text", n = b.ahead) + &warn;
+                self.confirm(&t!("git.rebase_title", branch = b.name), &text, "Rebase", move |p| p.run_merge(t!("git.rebasing"), &t!("git.rebased", branch = b.name), move |r| r.rebase(&b.name)))
             }
             "merge" => {
                 let Some(b) = snap.base else { return };
-                self.run_merge(&format!("Fusionando {}…", b.name), &format!("{} fusionada.", b.name), move |r| r.merge(&b.name))
+                self.run_merge(&t!("git.merging", branch = b.name), &t!("git.merged", branch = b.name), move |r| r.merge(&b.name))
             }
             "resolve" => {
                 let Some(op) = snap.operation else { return };
@@ -664,7 +667,7 @@ impl GitPanel {
                 let title = format!("{} --{arg}…", op.verb());
                 let go = move |p: &Rc<Self>| p.run(&title, "", move |r| r.resolve(op, step), nothing);
                 if step == Step::Abort {
-                    self.confirm(&format!("¿Abortar {}?", op.verb()), "Se perderán las resoluciones de conflictos hechas hasta ahora.", "Abortar", go)
+                    self.confirm(&t!("git.abort_title", operation = op.verb()), t!("git.abort_text"), t!("git.abort"), go)
                 } else {
                     go(self)
                 }
@@ -688,27 +691,27 @@ impl GitPanel {
                 self.refresh()
             }
             // Cambios
-            "stage-all" => self.run("Preparando…", "", |r| r.stage_all(), nothing),
+            "stage-all" => self.run(t!("git.staging"), "", |r| r.stage_all(), nothing),
             "unstage-all" => {
                 let (c, h) = (self.files(true), snap.head.is_some());
-                self.run("Quitando…", "", move |r| r.unstage(&c, h), nothing)
+                self.run(t!("git.unstaging"), "", move |r| r.unstage(&c, h), nothing)
             }
             "stage" | "unstage" | "discard" | "diff" | "diff-staged" => {
                 let staged = matches!(verb, "unstage" | "diff-staged");
                 let Some(c) = self.files(staged).into_iter().find(|c| c.path == arg) else { return };
                 match verb {
-                    "stage" => self.run("Preparando…", "", move |r| r.stage(&[c]), nothing),
+                    "stage" => self.run(t!("git.staging"), "", move |r| r.stage(&[c]), nothing),
                     "unstage" => {
                         let h = snap.head.is_some();
-                        self.run("Quitando…", "", move |r| r.unstage(&[c], h), nothing)
+                        self.run(t!("git.unstaging"), "", move |r| r.unstage(&[c], h), nothing)
                     }
                     "discard" => {
                         let (title, text) = if c.is_untracked {
-                            (format!("¿Mover «{}» a la papelera?", c.path), "Git no guarda copia de este archivo.")
+                            (t!("git.trash_title", path = c.path), t!("git.trash_text"))
                         } else {
-                            (format!("¿Descartar los cambios de «{}»?", c.path), "Se perderán los cambios sin preparar. No se puede deshacer.")
+                            (t!("git.discard_title", path = c.path), t!("git.discard_text"))
                         };
-                        self.confirm(&title, text, "Descartar", move |p| p.run("Descartando…", "", move |r| r.discard(&c), nothing))
+                        self.confirm(&title, text, t!("git.discard"), move |p| p.run(t!("git.discarding"), "", move |r| r.discard(&c), nothing))
                     }
                     _ => self.show_text(c.path.clone(), move |r| r.diff(&c, staged)),
                 }
@@ -802,13 +805,13 @@ impl GitPanel {
             return;
         }
         let place = self.host().map_or("GitHub".into(), |h| h.path);
-        let text = format!("Se publicará «{b}» y se abrirá una PR{} hacia «{base}».", if draft { " en borrador" } else { "" });
-        self.confirm(&format!("¿Crear la PR en {place}?"), &text, "Crear PR", move |p| {
+        let text = if draft { t!("git.pr_text_draft", branch = b, base = base) } else { t!("git.pr_text", branch = b, base = base) };
+        self.confirm(&t!("git.pr_title", place = place), &text, t!("git.create_pr"), move |p| {
             let job = move |r: &Repository| {
                 let x = fresh_push(r);
                 if x.ok() { pr::create(r, &b, &base, &title, &body, draft) } else { x }
             };
-            p.run("Creando PR…", "PR creada.", job, |p, r| {
+            p.run(t!("git.creating_pr"), t!("git.pr_created"), job, |p, r| {
                 if r.ok() {
                     p.w.title.set_text("");
                     p.w.body.buffer().set_text("")
@@ -831,36 +834,35 @@ impl GitPanel {
         w.spinner.set_visible(!idle);
         w.spinner.set_spinning(!idle);
         let head = n.head.as_deref().and_then(|h| h.get(..7)).unwrap_or("");
-        w.branch_label.set_text(&n.branch.clone().unwrap_or(format!("HEAD suelto en {head}")));
+        w.branch_label.set_text(&n.branch.clone().unwrap_or_else(|| t!("git.detached_at", commit = head)));
         w.fetch.set_sensitive(idle && n.remote.is_some());
         w.pull.set_sensitive(idle && n.upstream.is_some());
         w.pull.set_label(&if n.behind > 0 { format!("Pull ↓{}", n.behind) } else { "Pull".into() });
         w.push.set_sensitive(idle && n.remote.is_some() && n.branch.is_some() && n.head.is_some());
-        w.push.set_label(&if !n.is_published() { "Publicar rama".into() } else if n.ahead > 0 { format!("Push ↑{}", n.ahead) } else { "Push".into() });
+        w.push.set_label(&if !n.is_published() { t!("git.publish").into() } else if n.ahead > 0 { format!("Push ↑{}", n.ahead) } else { "Push".into() });
 
         w.origin.set_visible(n.base.is_some());
         if let Some(b) = &n.base {
             menu_text(&w.base, &format!("{} ▾", b.name));
-            w.fork.set_text(&format!("en {}", b.merge_base.get(..7).unwrap_or("")));
+            w.fork.set_text(&t!("git.at_commit", commit = b.merge_base.get(..7).unwrap_or("")));
             w.update.set_visible(b.behind > 0);
             w.update.set_sensitive(idle && n.operation.is_none());
-            let own = if b.ahead == 1 { "commit propio" } else { "commits propios" };
-            w.counts.set_text(&format!("{} {own} · {} por detrás{}", b.ahead, b.behind, if b.source == BaseSource::DefaultBranch { " · origen supuesto" } else { "" }));
+            w.counts.set_text(&(t!("git.own_commits", n = b.ahead, behind = b.behind) + &if b.source == BaseSource::DefaultBranch { format!(" · {}", t!("git.assumed_base")) } else { String::new() }));
             w.lanes.queue_draw()
         }
         w.banner.set_visible(n.operation.is_some());
         if let Some(op) = n.operation {
             let c = n.conflicts();
-            w.banner_text.set_text(&format!("{} en curso{}", op.verb(), if c > 0 { format!(" · {c} en conflicto") } else { String::new() }));
+            w.banner_text.set_text(&if c > 0 { t!("git.in_progress_conflicts", operation = op.verb(), count = c) } else { t!("git.in_progress", operation = op.verb()) });
             w.go_on.set_sensitive(idle && c == 0);
             w.skip.set_visible(op != Operation::Merge)
         }
-        w.tab_buttons[1].set_label(&if n.changes.is_empty() { "Cambios".into() } else { format!("Cambios ({})", n.changes.len()) });
-        menu_text(&w.scope, &match &s.scope {
-            GraphScope::Branch => "Rama actual y su origen ▾".into(),
-            GraphScope::All => "Todas las ramas ▾".into(),
-            GraphScope::Compare(b) => format!("Comparando con {b} ▾"),
-        });
+        w.tab_buttons[1].set_label(&if n.changes.is_empty() { t!("git.changes").into() } else { t!("git.changes_count", count = n.changes.len()) });
+        menu_text(&w.scope, &(match &s.scope {
+            GraphScope::Branch => t!("git.scope_branch").into(),
+            GraphScope::All => t!("git.scope_all").into(),
+            GraphScope::Compare(b) => t!("git.comparing", branch = b),
+        } + " ▾"));
         w.load_more.set_visible(n.has_more);
         w.empty.set_visible(s.repo.is_some() && n.head.is_none());
         w.clean.set_visible(n.changes.is_empty());
@@ -881,7 +883,7 @@ impl GitPanel {
             t.set_valign(gtk::Align::Start);
             let sc = gtk::ScrolledWindow::builder().child(&t).hexpand(true).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(110).build();
             let x = gtk::Button::builder().icon_name("window-close-symbolic").has_frame(false).valign(gtk::Align::Start).build();
-            named(&x, "Cerrar aviso");
+            named(&x, t!("common.dismiss"));
             order_of(&x, "dismiss");
             w.status.append(&mark);
             if *bad { w.status.append(&sc) } else { sc.set_child(gtk::Widget::NONE); w.status.append(&t) }
@@ -902,11 +904,11 @@ impl GitPanel {
                 })
             }).collect();
             let mut files = Vec::new();
-            for (title, list, staged) in [("Preparados", n.staged(), true), ("Sin preparar", n.unstaged(), false)] {
+            for (list, staged) in [(n.staged(), true), (n.unstaged(), false)] {
                 if list.is_empty() {
                     continue;
                 }
-                files.push(glib::BoxedAnyObject::new(Entry::Header { title, count: list.len(), staged }));
+                files.push(glib::BoxedAnyObject::new(Entry::Header { count: list.len(), staged }));
                 let extra = list.len().saturating_sub(2000);
                 files.extend(list.into_iter().take(2000).map(|file| glib::BoxedAnyObject::new(Entry::File { file, staged })));
                 if extra > 0 {
@@ -932,11 +934,11 @@ impl GitPanel {
         let s = self.s.borrow();
         self.w.actions.set_visible(!c.is_empty());
         self.w.actions.set_sensitive(s.busy.is_none() && s.snap.operation.is_none());
-        self.w.selected.set_text(&if c.is_empty() { String::new() } else { format!("{} sel.", c.len()) });
+        self.w.selected.set_text(&if c.is_empty() { String::new() } else { t!("git.selected", count = c.len()) });
         let here = c.iter().all(|c| s.snap.own.contains(&c.id) || s.snap.head.as_ref() == Some(&c.id));
         self.w.pick.set_label(&if c.len() > 1 { format!("Cherry-pick ({})", c.len()) } else { "Cherry-pick".into() });
         self.w.pick.set_sensitive(!here);
-        self.w.pick.set_tooltip_text(Some(if here { "Ya está en tu rama" } else { "Aplicar en la rama actual, del más antiguo al más reciente" }));
+        self.w.pick.set_tooltip_text(Some(if here { t!("git.already_here") } else { t!("git.cherry_pick_help") }));
         self.w.one.iter().for_each(|b| b.set_visible(c.len() == 1))
     }
     fn update_message(&self) {
@@ -956,14 +958,14 @@ impl GitPanel {
         let up = n.upstream.is_some();
         let first = n.commits.iter().find(|c| Some(&c.id) == n.head.as_ref()).is_none_or(|c| c.parents.is_empty());
         let m = gio::Menu::new();
-        m.append_section(None, &section(&[when(true, "Actualizar panel", "refresh")]));
+        m.append_section(None, &section(&[when(true, t!("git.refresh_panel"), "refresh")]));
         m.append_section(None, &section(&[
-            when(up, "Pull con rebase", "pull|rebase"), when(up, "Pull con merge", "pull|merge"), when(n.is_published(), "Forzar push…", "force-push"),
+            when(up, t!("git.pull_rebase"), "pull|rebase"), when(up, t!("git.pull_merge"), "pull|merge"), when(n.is_published(), t!("git.force_menu"), "force-push"),
         ]));
         m.append_section(None, &section(&[
-            when(!n.changes.is_empty() && n.head.is_some(), "Guardar cambios en stash", "stash"),
-            when(n.stashes > 0, format!("Recuperar último stash ({})", n.stashes), "stash-pop"),
-            when(!first, "Deshacer último commit…", "undo"),
+            when(!n.changes.is_empty() && n.head.is_some(), t!("git.stash"), "stash"),
+            when(n.stashes > 0, t!("git.stash_pop", count = n.stashes), "stash-pop"),
+            when(!first, t!("git.undo_menu"), "undo"),
         ]));
         w.more.set_menu_model(Some(&m));
 
@@ -973,8 +975,8 @@ impl GitPanel {
             others.iter().filter(|b| b.is_remote == remote).take(30).map(|b| (b.name.clone(), format!("switch|{kind}|{}", b.name))).collect()
         };
         let m = gio::Menu::new();
-        m.append_section(None, &section(&[when(true, "Nueva rama…", "branch")]));
-        for (title, l) in [("Locales", list(false)), ("Remotas", list(true))] {
+        m.append_section(None, &section(&[when(true, t!("git.new_branch_menu"), "branch")]));
+        for (title, l) in [(t!("git.local"), list(false)), (t!("git.remote"), list(true))] {
             if !l.is_empty() {
                 m.append_section(Some(title), &section(&l))
             }
@@ -983,14 +985,14 @@ impl GitPanel {
 
         let each = |f: &str| section(&others.iter().take(40).map(|b| (b.name.clone(), format!("{f}{}", b.name))).collect::<Vec<_>>());
         let m = gio::Menu::new();
-        m.append_section(None, &section(&[when(true, "Detectar automáticamente", "base|")]));
-        m.append_section(Some("Elegir origen"), &each("base|"));
+        m.append_section(None, &section(&[when(true, t!("git.detect_base"), "base|")]));
+        m.append_section(Some(t!("git.choose_base")), &each("base|"));
         w.base.set_menu_model(Some(&m));
         let b = n.base.as_ref().map(|b| b.name.clone()).unwrap_or_default();
-        w.update.set_menu_model(Some(&section(&[(format!("Rebase sobre {b}…"), "rebase".into()), (format!("Fusionar {b} aquí"), "merge".into())])));
+        w.update.set_menu_model(Some(&section(&[(t!("git.rebase_menu", branch = b), "rebase".into()), (t!("git.merge_menu", branch = b), "merge".into())])));
         let m = gio::Menu::new();
-        m.append_section(None, &section(&[when(true, "Rama actual y su origen", "scope|branch"), when(true, "Todas las ramas", "scope|all")]));
-        m.append_section(Some("Comparar con"), &each("scope|compare|"));
+        m.append_section(None, &section(&[when(true, t!("git.scope_branch"), "scope|branch"), when(true, t!("git.scope_all"), "scope|all")]));
+        m.append_section(Some(t!("git.compare_with")), &each("scope|compare|"));
         w.scope.set_menu_model(Some(&m))
     }
     fn update_pr(&self) {
@@ -1002,24 +1004,24 @@ impl GitPanel {
         let (state, n, busy) = { let s = self.s.borrow(); (s.pr.clone(), s.snap.clone(), s.busy.is_some()) };
         let info = |t: &str| b.append(&wrapped(t, &["dim-label"]));
         let web = n.branch.as_ref().and_then(|x| host.as_ref()?.new_request_url(x, &base));
-        let in_browser = || web.as_ref().map(|u| button("Crear en el navegador", &format!("web|{u}")));
+        let in_browser = || web.as_ref().map(|u| button(t!("pr.create_web"), &format!("web|{u}")));
         let mut form = false;
         if host.is_none() {
-            info("El remoto no es un servicio web reconocido, así que no hay PR que mostrar.")
+            info(t!("pr.no_host"))
         } else if n.branch.is_none() || n.base.is_none() {
-            info("Cambia a una rama de trabajo para ver o crear su PR.")
+            info(t!("pr.switch"))
         } else if !uses {
-            info("Para gestionar la PR aquí hace falta GitHub y la herramienta «gh».");
+            info(t!("pr.needs_gh_linux"));
             in_browser().iter().for_each(|x| b.append(x))
         } else {
             match state {
-                PrState::Unknown | PrState::Loading => info("Consultando GitHub…"),
+                PrState::Unknown | PrState::Loading => info(t!("pr.loading")),
                 PrState::None => form = true,
                 PrState::Failed(e) => {
-                    b.append(&label("No se pudo consultar GitHub", &["fg-orange"]));
+                    b.append(&label(t!("pr.failed"), &["fg-orange"]));
                     info(&e);
                     let row = hbox(6);
-                    row.append(&button("Reintentar", "pr-reload"));
+                    row.append(&button(t!("pr.retry"), "pr-reload"));
                     in_browser().iter().for_each(|x| row.append(x));
                     b.append(&row)
                 }
@@ -1034,7 +1036,7 @@ impl GitPanel {
         if form {
             self.fill_pr();
             let ahead = n.base.as_ref().map_or(0, |b| b.ahead);
-            w.form_title.set_text(&format!("Nueva PR: {} → {base}", n.branch.unwrap_or_default()));
+            w.form_title.set_text(&t!("pr.new", branch = n.branch.unwrap_or_default(), base = base));
             w.form_note.set_visible(ahead == 0);
             w.create.set_sensitive(!busy && ahead > 0 && !w.title.text().trim().is_empty())
         }
@@ -1077,7 +1079,7 @@ impl GitPanel {
         let top = hbox(4);
         let chip = |t: &str, color: &str| top.append(&gtk::Label::builder().label(t).ellipsize(pango::EllipsizeMode::Middle).max_width_chars(16).css_classes(["chip", color]).build());
         if i.fork {
-            chip("origen", "orange")
+            chip(t!("git.base_chip"), "orange")
         }
         for r in c.refs.iter().take(2) {
             chip(&r.name, match r.kind {
@@ -1099,15 +1101,15 @@ impl GitPanel {
         text.append(&top);
         text.append(&label(&format!("{} · {} · {}", c.short(), c.author, age(c.date)), &["meta"]));
         row.append(&text);
-        row.set_tooltip_text(Some("Clic: seleccionar · Ctrl+clic: varios · doble clic: ver cambios"));
+        row.set_tooltip_text(Some(t!("git.graph_help_linux")));
 
         let click = gtk::GestureClick::builder().button(3).build();
         let id = c.id.clone();
         click.connect_pressed(glib::clone!(#[weak] row, move |_, _, x, y| {
             let o = |t: &str, v: &str| (t.to_string(), format!("{v}|{id}"));
             let m = gio::Menu::new();
-            m.append_section(None, &section(&[o("Ver cambios", "show"), o("Copiar hash", "copy")]));
-            m.append_section(None, &section(&[o("Cherry-pick aquí", "pick"), o("Revertir…", "revert"), o("Nueva rama desde aquí…", "branch"), o("Ir a este commit…", "detach")]));
+            m.append_section(None, &section(&[o(t!("git.view_changes"), "show"), o(t!("git.copy_hash"), "copy")]));
+            m.append_section(None, &section(&[o(t!("git.cherry_pick_here"), "pick"), o(t!("git.revert_menu"), "revert"), o(t!("git.branch_here"), "branch"), o(t!("git.go_to_commit"), "detach")]));
             let p = gtk::PopoverMenu::from_model(Some(&m));
             p.set_parent(&row);
             p.set_has_arrow(false);
@@ -1127,24 +1129,24 @@ impl GitPanel {
 fn fresh_push(r: &Repository) -> CommandResult {
     match r.snapshot(&GraphScope::Branch, 1, None) {
         Some(s) => r.push(&s, false),
-        None => CommandResult::failure(1, "No se pudo leer el repositorio."),
+        None => CommandResult::failure(1, t!("git.unreadable")),
     }
 }
 
 fn file_row(e: &Entry) -> gtk::Widget {
     let row = hbox(6);
     match e {
-        Entry::Header { title, count, staged } => {
+        Entry::Header { count, staged } => {
             row.set_margin_top(6);
-            let t = label(&format!("{title} ({count})"), &["small", "own", "dim-label"]);
+            let t = label(&if *staged { t!("git.staged", count = count) } else { t!("git.unstaged", count = count) }, &["small", "own", "dim-label"]);
             t.set_hexpand(true);
-            let b = button(if *staged { "Quitar todo" } else { "Preparar todo" }, if *staged { "unstage-all" } else { "stage-all" });
+            let b = button(if *staged { t!("git.unstage_all") } else { t!("git.stage_all") }, if *staged { "unstage-all" } else { "stage-all" });
             b.set_has_frame(false);
             b.add_css_class("small");
             row.append(&t);
             row.append(&b)
         }
-        Entry::More(n) => row.append(&label(&format!("… y {n} más"), &["dim-label"])),
+        Entry::More(n) => row.append(&label(&t!("git.more_files", count = n), &["dim-label"])),
         Entry::File { file: f, staged } => {
             let letter = if f.is_conflict { '!' } else if f.is_untracked { 'N' } else if *staged { f.index } else { f.worktree };
             let color = match letter {
@@ -1157,8 +1159,14 @@ fn file_row(e: &Entry) -> gtk::Widget {
             // La marca la decide Git: el clic pide el cambio y la lista se rehace con el resultado.
             let check = gtk::Button::builder().child(&ui::icon(if *staged { "checked" } else { "unchecked" })).has_frame(false).build();
             order_of(&check, &format!("{}|{}", if *staged { "unstage" } else { "stage" }, f.path));
-            let verb = if *staged { "Quitar" } else if f.is_conflict { "Marcar como resuelto" } else { "Preparar" };
-            named(&check, &format!("{verb} {}", f.path));
+            let (verb, name) = if *staged {
+                (t!("git.unstage"), t!("git.unstage_file", path = f.path))
+            } else if f.is_conflict {
+                (t!("git.resolve"), t!("git.resolve_file", path = f.path))
+            } else {
+                (t!("git.stage"), t!("git.stage_file", path = f.path))
+            };
+            named(&check, &name);
             check.set_tooltip_text(Some(verb));
             row.append(&check);
             row.append(&label(&letter.to_string(), &["letter", color]));
@@ -1172,9 +1180,9 @@ fn file_row(e: &Entry) -> gtk::Widget {
             d.set_hexpand(true);
             row.append(&d);
             if !staged && !f.is_conflict {
-                let b = gtk::Button::builder().child(&ui::icon("undo")).has_frame(false).tooltip_text("Descartar…").build();
+                let b = gtk::Button::builder().child(&ui::icon("undo")).has_frame(false).tooltip_text(t!("git.discard_menu")).build();
                 order_of(&b, &format!("discard|{}", f.path));
-                named(&b, &format!("Descartar {}", f.path));
+                named(&b, &t!("git.discard_file", path = f.path));
                 row.append(&b)
             }
             row.set_tooltip_text(Some(&f.path))
@@ -1188,32 +1196,32 @@ fn card(p: &PullRequest) -> gtk::Box {
     b.add_css_class("card");
     b.append(&wrapped(&format!("{} #{}", p.title, p.number), &["own"]));
     let state = match p.state.as_str() {
-        "OPEN" if p.is_draft => "Borrador",
-        "OPEN" => "Abierta",
-        "MERGED" => "Fusionada",
-        "CLOSED" => "Cerrada",
+        "OPEN" if p.is_draft => t!("pr.draft"),
+        "OPEN" => t!("pr.open"),
+        "MERGED" => t!("pr.merged"),
+        "CLOSED" => t!("pr.closed"),
         s => s,
     };
-    b.append(&label(&format!("{state} · hacia {}", p.base), &["dim-label"]));
+    b.append(&label(&t!("pr.state", state = state, base = p.base), &["dim-label"]));
     let review = match p.review.as_str() {
-        "APPROVED" => "Aprobada",
-        "CHANGES_REQUESTED" => "Cambios solicitados",
-        "REVIEW_REQUIRED" => "Pendiente de revisión",
+        "APPROVED" => t!("pr.approved"),
+        "CHANGES_REQUESTED" => t!("pr.changes_requested"),
+        "REVIEW_REQUIRED" => t!("pr.review_required"),
         _ => "",
     };
     if !review.is_empty() {
         b.append(&label(review, &[]))
     }
     let checks = hbox(10);
-    for (n, text, color) in [(p.failed, "con fallo", "fg-red"), (p.pending, "en curso", "fg-yellow"), (p.passed, "bien", "fg-green")] {
+    for (n, text, color) in [(p.failed, t!("pr.checks_failed", count = p.failed), "fg-red"), (p.pending, t!("pr.checks_pending", count = p.pending), "fg-yellow"), (p.passed, t!("pr.checks_passed", count = p.passed), "fg-green")] {
         if n > 0 {
-            checks.append(&label(&format!("{n} {text}"), &[color]))
+            checks.append(&label(&text, &[color]))
         }
     }
     b.append(&checks);
     let row = hbox(6);
-    row.append(&button("Abrir en GitHub", &format!("web|{}", p.url)));
-    row.append(&button("Actualizar", "pr-reload"));
+    row.append(&button(t!("pr.open_github"), &format!("web|{}", p.url)));
+    row.append(&button(t!("pr.refresh"), "pr-reload"));
     b.append(&row);
     b
 }
@@ -1253,8 +1261,8 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     let none = vbox(8);
     none.set_valign(gtk::Align::Center);
     margins(&none, 24, 24);
-    let t = gtk::Label::builder().label("Sin repositorio Git").css_classes(["title"]).build();
-    let sub = gtk::Label::builder().label("Entra con «cd» en una carpeta con Git y aparecerá aquí.").wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label"]).build();
+    let t = gtk::Label::builder().label(t!("git.no_repository")).css_classes(["title"]).build();
+    let sub = gtk::Label::builder().label(t!("git.no_repository_hint_linux")).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label"]).build();
     none.append(&t);
     none.append(&sub);
     pages.add_named(&none, Some("empty"));
@@ -1269,8 +1277,8 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     name.set_ellipsize(pango::EllipsizeMode::Middle);
     name.set_hexpand(true);
     let spinner = gtk::Spinner::new();
-    let more = gtk::MenuButton::builder().icon_name("view-more-symbolic").has_frame(false).tooltip_text("Más acciones de Git").build();
-    named(&more, "Más acciones de Git");
+    let more = gtk::MenuButton::builder().icon_name("view-more-symbolic").has_frame(false).tooltip_text(t!("git.more_actions")).build();
+    named(&more, t!("git.more_actions"));
     line.append(&name);
     line.append(&spinner);
     line.append(&more);
@@ -1281,10 +1289,10 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     inner.append(&ui::icon("branch"));
     inner.append(&branch_label);
     inner.append(&label("▾", &[]));
-    let branch = gtk::MenuButton::builder().child(&inner).tooltip_text("Cambiar de rama").build();
+    let branch = gtk::MenuButton::builder().child(&inner).tooltip_text(t!("git.switch_branch")).build();
     head.append(&branch);
     let (fetch, pull, push) = (button("Fetch", "fetch"), button("Pull", "pull"), button("Push", "push"));
-    pull.set_tooltip_text(Some("Solo avance rápido; hay más opciones en el menú ⋮"));
+    pull.set_tooltip_text(Some(t!("git.pull_help_linux")));
     let remote = hbox(6);
     [&fetch, &pull, &push].iter().for_each(|b| remote.append(*b));
     head.append(&remote);
@@ -1328,18 +1336,18 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     });
     origin.append(&lanes);
     let line = hbox(2);
-    let (base, update) = (menu_button(""), menu_button("Poner al día ▾"));
+    let (base, update) = (menu_button(""), menu_button(&format!("{} ▾", t!("git.update"))));
     base.add_css_class("fg-orange");
-    named(&base, "Rama de origen");
+    named(&base, t!("git.base_label"));
     let fork = label("", &["mono", "small", "dim-label"]);
     fork.set_hexpand(true);
-    line.append(&label("Sale de", &["dim-label"]));
+    line.append(&label(t!("git.branched_from"), &["dim-label"]));
     line.append(&base);
     line.append(&fork);
     line.append(&update);
     origin.append(&line);
     let counts = label("", &["small", "dim-label"]);
-    counts.set_tooltip_text(Some("Git no guarda de qué rama nació otra. Se deduce del reflog o de la rama principal; puedes elegirla a mano."));
+    counts.set_tooltip_text(Some(t!("git.base_help")));
     origin.append(&counts);
     page.append(&origin);
 
@@ -1351,8 +1359,8 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     banner.set_margin_bottom(10);
     let banner_text = label("", &["fg-orange"]);
     let line = hbox(6);
-    let (go_on, skip) = (button("Continuar", "resolve|continue"), button("Omitir", "resolve|skip"));
-    [&go_on, &skip, &button("Abortar", "resolve|abort")].iter().for_each(|b| line.append(*b));
+    let (go_on, skip) = (button(t!("git.continue"), "resolve|continue"), button(t!("git.skip"), "resolve|skip"));
+    [&go_on, &skip, &button(t!("git.abort"), "resolve|abort")].iter().for_each(|b| line.append(*b));
     banner.append(&banner_text);
     banner.append(&line);
     page.append(&banner);
@@ -1365,7 +1373,7 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     margins(&bar, 12, 0);
     bar.set_margin_bottom(8);
     let mut tab_buttons: Vec<gtk::ToggleButton> = Vec::new();
-    for (title, id) in [("Grafo", "graph"), ("Cambios", "changes"), ("PR", "pr")] {
+    for (title, id) in [(t!("git.graph"), "graph"), (t!("git.changes"), "changes"), ("PR", "pr")] {
         let b = gtk::ToggleButton::with_label(title);
         b.set_group(tab_buttons.first());
         b.set_active(id == "graph");
@@ -1383,14 +1391,14 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     let line = hbox(6);
     margins(&line, 6, 2);
     let scope = menu_button("");
-    named(&scope, "Commits que se muestran");
+    named(&scope, t!("git.shown_commits"));
     let selected = label("", &["dim-label"]);
     selected.set_hexpand(true);
     selected.set_xalign(1.0);
     line.append(&scope);
     line.append(&selected);
     graph.append(&line);
-    let empty = label("Aún no hay commits.", &["dim-label"]);
+    let empty = label(t!("git.no_commits"), &["dim-label"]);
     margins(&empty, 24, 24);
     graph.append(&empty);
     let commits = gio::ListStore::new::<glib::BoxedAnyObject>();
@@ -1411,28 +1419,28 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     let changed = later(|p| p.update_selection());
     selection.connect_selection_changed(move |_, _, _| changed());
     graph.append(&scroll);
-    let load_more = button("Cargar más", "more");
+    let load_more = button(t!("git.load_more"), "more");
     load_more.set_has_frame(false);
     graph.append(&load_more);
     let actions = hbox(6);
     margins(&actions, 8, 8);
     let pick = button("Cherry-pick", "pick");
-    let one = vec![button("Rama…", "branch-selected"), button("Ver", "show")];
+    let one = vec![button(t!("git.branch_menu"), "branch-selected"), button(t!("git.view"), "show")];
     actions.append(&pick);
-    actions.append(&button("Revertir…", "revert"));
+    actions.append(&button(t!("git.revert_menu"), "revert"));
     one.iter().for_each(|b| actions.append(b));
     graph.append(&actions);
     tabs.add_named(&graph, Some("graph"));
 
     // Cambios
     let changes = vbox(0);
-    let clean = gtk::Label::builder().label("✓ Nada que confirmar").css_classes(["dim-label"]).build();
+    let clean = gtk::Label::builder().label(format!("✓ {}", t!("git.nothing"))).css_classes(["dim-label"]).build();
     margins(&clean, 24, 24);
     changes.append(&clean);
     let files = gio::ListStore::new::<glib::BoxedAnyObject>();
     let (view, scroll) = list(&gtk::NoSelection::new(Some(files.clone())), |o| file_row(&o.borrow::<Entry>()));
     view.set_single_click_activate(true);
-    named(&view, "Archivos con cambios");
+    named(&view, t!("git.changed_files"));
     let m = me.clone();
     view.connect_activate(move |v, i| {
         let Some(o) = v.model().and_then(|m| m.item(i)).and_downcast::<glib::BoxedAnyObject>() else { return };
@@ -1446,9 +1454,9 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     changes.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let write = vbox(8);
     margins(&write, 10, 10);
-    let (message, frame) = editor(72, "Mensaje del commit");
+    let (message, frame) = editor(72, t!("git.message"));
     message.add_css_class("mono");
-    let hint = label("Mensaje del commit", &["dim-label"]);
+    let hint = label(t!("git.message"), &["dim-label"]);
     hint.set_can_target(false);
     hint.set_valign(gtk::Align::Start);
     margins(&hint, 8, 6);
@@ -1458,14 +1466,14 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     let update_message = later(|p| p.update_message());
     message.buffer().connect_changed(move |_| update_message());
     let line = hbox(6);
-    let amend = gtk::CheckButton::builder().label("Enmendar").tooltip_text("Sustituye el último commit").hexpand(true).build();
+    let amend = gtk::CheckButton::builder().label(t!("git.amend")).tooltip_text(t!("git.amend_help")).hexpand(true).build();
     let amended = later(|p| p.amend_changed());
     amend.connect_toggled(move |_| amended());
     let length = label("", &["dim-label"]);
-    length.set_tooltip_text(Some("Conviene que el título no pase de 72 caracteres"));
-    let (commit_push, commit) = (button("Commit y push", "commit-push"), button("Commit", "commit"));
+    length.set_tooltip_text(Some(t!("git.title_help")));
+    let (commit_push, commit) = (button(t!("git.commit_push"), "commit-push"), button("Commit", "commit"));
     commit.add_css_class("suggested-action");
-    commit.set_tooltip_text(Some("Ctrl+Intro"));
+    commit.set_tooltip_text(Some(t!("keys.ctrl_enter")));
     line.append(&amend);
     line.append(&length);
     line.append(&commit_push);
@@ -1480,9 +1488,9 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
     let pr_box = vbox(8);
     let form = vbox(8);
     let form_title = label("", &["own"]);
-    let form_note = wrapped("La rama no tiene commits propios todavía.", &["dim-label"]);
-    let title = gtk::Entry::builder().placeholder_text("Título").build();
-    named(&title, "Título de la PR");
+    let form_note = wrapped(t!("pr.no_commits"), &["dim-label"]);
+    let title = gtk::Entry::builder().placeholder_text(t!("pr.title")).build();
+    named(&title, t!("pr.title_label"));
     ui::compose(&title);
     let typed = later(|p| {
         let s = p.s.borrow();
@@ -1490,9 +1498,9 @@ fn build(root: &gtk::Box, me: &Weak<GitPanel>) -> Widgets {
         p.w.create.set_sensitive(ready && !p.w.title.text().trim().is_empty())
     });
     title.connect_changed(move |_| typed());
-    let (body, frame) = editor(130, "Descripción de la PR");
-    let draft = gtk::CheckButton::with_label("Borrador");
-    let create = button("Crear PR…", "pr-create");
+    let (body, frame) = editor(130, t!("pr.description"));
+    let draft = gtk::CheckButton::with_label(t!("pr.draft"));
+    let create = button(t!("pr.create"), "pr-create");
     create.add_css_class("suggested-action");
     create.set_halign(gtk::Align::Start);
     form.append(&form_title);

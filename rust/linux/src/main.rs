@@ -17,6 +17,7 @@ mod window;
 
 use antterm_core::history::Entry;
 use antterm_core::{git, lang, tabs, Config, SavedTab, VERSION};
+use antterm_core::t;
 use gtk::{gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -90,7 +91,7 @@ impl App {
         self.stored.replace(now);
         if let Err(e) = r {
             if !self.warned.replace(true) {
-                self.alert("No se pudieron guardar las pestañas fijadas", &e)
+                self.alert(t!("app.pins_not_saved"), &e)
             }
         }
     }
@@ -110,7 +111,7 @@ impl App {
     pub fn warn_history(&self) {
         // Al arrancar aún no hay ventana sobre la que avisar.
         if let Some(e) = self.current().and_then(|_| self.recorder.error()) {
-            self.alert("No se pudo guardar el histórico", &format!("{e}\nantTerm sigue funcionando sin él."))
+            self.alert(t!("app.history_not_saved"), &format!("{e}\n{}", t!("app.works_without_history")))
         }
     }
     fn remaining(&self) -> Vec<Entry> {
@@ -150,13 +151,13 @@ impl App {
         let list = self.history.borrow().clone();
         list.iter().filter(|h| h.win.is_visible()).for_each(|h| h.reload());
         if let Some(e) = failed.last() {
-            let title = if failed.len() == 1 { "No se pudo reabrir la pestaña".into() } else { format!("No se pudieron reabrir {} pestañas", failed.len()) };
-            self.alert(&title, &format!("{e}\nSigue en el histórico."))
+            let title = t!("app.tabs_not_reopened", n = failed.len());
+            self.alert(&title, &format!("{e}\n{}", t!("app.still_in_history")))
         }
     }
     fn show_history(self: &Rc<Self>) {
         if self.recorder.store().is_none() {
-            return self.alert("El histórico está desactivado", "Se activa con tab-history = true en la configuración.");
+            return self.alert(t!("app.history_off"), t!("app.history_off_text"));
         }
         let open = self.history.borrow().clone().filter(|h| h.win.is_visible());
         let h = open.unwrap_or_else(|| History::new(self));
@@ -225,7 +226,7 @@ impl App {
         self.show_bar();
         self.windows.borrow().iter().for_each(|w| w.place_bar(&c));
         if let Err(e) = Config::save_value(&Config::default_path(), key, value, include_str!("../data/config.example")) {
-            self.alert("No se pudo guardar la configuración", &format!("{e}\nSe aplica solo en esta sesión."))
+            self.alert(t!("app.config_not_saved"), &format!("{e}\n{}", t!("app.this_session_only")))
         }
     }
     /// Marca en el menú la posición y el modo de agrupar.
@@ -274,14 +275,14 @@ impl App {
         let c = self.config();
         let mut e = c.errors.clone();
         if self.current().is_some_and(|w| draw::resolve(&w.win.create_pango_context(), &c.font_family).is_none()) {
-            e.push(format!("font-family: «{}» no está instalada; se usa la del sistema", c.font_family))
+            e.push(t!("app.font_missing", name = c.font_family))
         }
         e
     }
     fn show_errors(&self) {
         let e = self.problems();
         if !e.is_empty() {
-            self.alert("Hay errores en la configuración", &(e.into_iter().take(12).collect::<Vec<_>>().join("\n") + "\n\nEl resto de opciones se ha aplicado."))
+            self.alert(t!("app.config_errors"), &(e.into_iter().take(12).collect::<Vec<_>>().join("\n") + "\n\n" + t!("app.config_rest_applied")))
         }
     }
     fn open_config(self: &Rc<Self>) {
@@ -289,7 +290,7 @@ impl App {
         if !path.exists() {
             let made = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&path, include_str!("../data/config.example")));
             if let Err(e) = made {
-                return ui::alert(self.current().map(|w| w.win.clone().upcast()).as_ref(), "No se pudo crear la configuración", &e.to_string());
+                return ui::alert(self.current().map(|w| w.win.clone().upcast()).as_ref(), t!("app.config_not_created"), &e.to_string());
             }
         }
         // Se edita aquí mismo: no todos los escritorios tienen un editor gráfico asociado.
@@ -300,17 +301,6 @@ impl App {
     }
 }
 
-const HELP: &str = "antTerm, terminal para desarrollo.
-
-Uso: antterm [opciones] [-e comando [argumentos…]]
-  -d, --working-directory CARPETA  Carpeta inicial
-  -e COMANDO…                      Ejecuta un comando en lugar del shell
-      --smoke-test CARPETA         Prueba automática de la interfaz; guarda capturas
-      --version                    Muestra la versión
-  -h, --help                       Muestra esta ayuda
-
-Configuración: ~/.config/antterm/config (o la variable ANTTERM_CONFIG)";
-
 fn parse(args: &[String], cwd: Option<String>) -> Result<Launch, String> {
     // Los lanzadores de escritorio arrancan en «/»: en ese caso se usa la carpeta configurada.
     let mut l = Launch { directory: cwd.filter(|d| d != "/"), ..Default::default() };
@@ -320,14 +310,14 @@ fn parse(args: &[String], cwd: Option<String>) -> Result<Launch, String> {
             "-e" | "--" => {
                 let rest: Vec<String> = it.by_ref().cloned().collect();
                 if rest.is_empty() {
-                    return Err(format!("{a} necesita un comando"));
+                    return Err(t!("cli.needs_command", option = a));
                 }
                 l.command = Some(rest)
             }
-            "-d" | "--working-directory" => l.directory = Some(it.next().ok_or(format!("{a} necesita una carpeta"))?.clone()),
+            "-d" | "--working-directory" => l.directory = Some(it.next().ok_or(t!("cli.needs_folder", option = a))?.clone()),
             _ => match a.strip_prefix("--working-directory=") {
                 Some(d) => l.directory = Some(d.into()),
-                None => return Err(format!("opción desconocida: {a}")),
+                None => return Err(t!("cli.unknown_option", option = a)),
             },
         }
     }
@@ -347,14 +337,14 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::SUCCESS;
         }
         Some("-h" | "--help") => {
-            println!("{HELP}");
+            println!("{}", t!("cli.help_linux"));
             return glib::ExitCode::SUCCESS;
         }
         _ => {}
     }
     let smoke = args.iter().position(|a| a == "--smoke-test").map(|i| args.get(i + 1).cloned().unwrap_or_else(|| "/tmp/antterm-smoke".into()));
     if let (None, Err(e)) = (&smoke, parse(&args[1..], None)) {
-        eprintln!("antterm: {e}\n\n{HELP}");
+        eprintln!("antterm: {e}\n\n{}", t!("cli.help_linux"));
         return glib::ExitCode::from(2);
     }
     if smoke.is_some() {
@@ -427,7 +417,7 @@ fn main() -> glib::ExitCode {
         let about = gio::SimpleAction::new("about", None);
         let me = Rc::downgrade(&a);
         about.connect_activate(move |_, _| {
-            let d = gtk::AboutDialog::builder().program_name("antTerm").version(VERSION).logo_icon_name("dev.antterm.app").comments("Terminal para desarrollo, de la familia antOs y antFlow.").modal(true).build();
+            let d = gtk::AboutDialog::builder().program_name("antTerm").version(VERSION).logo_icon_name("dev.antterm.app").comments(t!("app.about")).modal(true).build();
             d.set_transient_for(me.upgrade().and_then(|a| a.current()).map(|w| w.win.clone()).as_ref());
             d.present()
         });

@@ -10,10 +10,10 @@ fn frames(v: &TerminalView) -> Vec<Frame> {
     v.session().with(|t| t.layout().frames)
 }
 /// Tarjetas terminadas con la cabecera a la vista.
-fn done(v: &TerminalView) -> Vec<Frame> {
+pub(super) fn done(v: &TerminalView) -> Vec<Frame> {
     frames(v).into_iter().filter(|f| f.header.is_some() && f.state == CardState::Done).collect()
 }
-fn header(v: &TerminalView, id: u32) -> String {
+pub(super) fn header(v: &TerminalView, id: u32) -> String {
     v.session().with(|t| t.card_header(id, false, Instant::now())).map_or(String::new(), |h| h.cells.iter().map(|c| c.text()).collect())
 }
 fn buttons(v: &TerminalView, id: u32) -> Vec<Button> {
@@ -31,7 +31,7 @@ fn pad(v: &TerminalView) -> (i32, i32) {
     ((c.padding_x * s).round() as i32, (c.padding_y * s).round() as i32)
 }
 /// Punto de la vista en una columna y altura de la rejilla.
-fn at(v: &TerminalView, col: usize, y: i32) -> (f64, f64) {
+pub(super) fn at(v: &TerminalView, col: usize, y: i32) -> (f64, f64) {
     let (f, (px, py)) = (v.font(), pad(v));
     ((px as f64 + (col as f64 + 0.5) * f.cw as f64) / f.scale, (py as f64 + y as f64 + 0.5) / f.scale)
 }

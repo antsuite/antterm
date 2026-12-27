@@ -377,20 +377,20 @@ impl TerminalView {
     /// Acciones del menú contextual en un punto: título, nombre de la acción y, si no se puede, por qué.
     pub(super) fn card_items(&self, p: (f64, f64)) -> Vec<(&'static str, &'static str, Option<&'static str>)> {
         use CardAction::*;
-        const ITEMS: [(&str, &str, CardAction); 4] =
-            [("Copiar comando", "copy-command", CopyCommand), ("Copiar salida", "copy-output", CopyOutput), ("Copiar todo", "copy-all", CopyAll), ("Repetir", "repeat", Repeat)];
+        let titles: [(&str, &str, CardAction); 4] =
+            [(t!("cards.copy_command"), "copy-command", CopyCommand), (t!("cards.copy_output"), "copy-output", CopyOutput), (t!("terminal.copy_all"), "copy-all", CopyAll), (t!("cards.repeat"), "repeat", Repeat)];
         let group = gio::SimpleActionGroup::new();
         let items = self.session().with(|t| {
             let id = self.card_near(t, p)?;
             let cut = t.card(id).is_some_and(|c| c.incomplete);
-            Some(ITEMS.map(|(title, name, action)| {
+            Some(titles.map(|(title, name, action)| {
                 let command = t.card_text(id, CopyCommand);
                 let ok = if action == Repeat { t.can_repeat(id) } else { t.card_text(id, action).is_some() };
                 let reason = match (action, command) {
-                    (CopyOutput | CopyAll, _) => if cut { "Falta parte de la salida" } else { "No hay salida" },
-                    (_, None) => "No se conoce el comando exacto",
-                    (Repeat, Some(s)) if s.contains('\n') && !t.modes().bracketed_paste => "Este shell ejecutaría cada línea al escribirla",
-                    _ => "Hace falta un prompt vacío",
+                    (CopyOutput | CopyAll, _) => if cut { t!("terminal.output_cut") } else { t!("terminal.no_output") },
+                    (_, None) => t!("terminal.unknown_command"),
+                    (Repeat, Some(s)) if s.contains('\n') && !t.modes().bracketed_paste => t!("terminal.runs_each_line"),
+                    _ => t!("terminal.needs_prompt"),
                 };
                 let a = gio::SimpleAction::new(name, None);
                 a.set_enabled(ok);

@@ -16,6 +16,7 @@ common.close = Close
 common.dismiss = Dismiss
 common.nothing_matches = Nothing matches the search
 common.searching = Searching…
+common.ok = OK
 
 config.unreadable = Couldn’t read {path}
 config.read_only = {path} is read-only
@@ -64,7 +65,7 @@ git.stashing = Stashing…
 git.stashed = Changes stashed.
 git.popping = Popping stash…
 git.fetching = Fetching…
-git.fetched = Up to date with the remote.
+git.fetched = Fetched from the remote.
 git.pulling = Pulling…
 git.pulled = Branch updated.
 git.pushing = Pushing…
@@ -184,6 +185,27 @@ git.stage_file = Stage {path}
 git.resolve_file = Mark {path} as resolved
 git.discard_menu = Discard…
 git.discard_file = Discard {path}
+git.minutes_ago = {count} min ago
+git.hours_ago = {count} h ago
+git.days_ago = {count} d ago
+git.weeks_ago = {count} wk ago
+git.months_ago.one = 1 mo ago
+git.months_ago.other = {n} mo ago
+git.years_ago.one = 1 yr ago
+git.years_ago.other = {n} yr ago
+git.popped = Stash popped.
+git.reverted = Changes reverted.
+git.choose_base = Choose base
+git.base_label = Base branch
+git.compare_with = Compare with
+git.shown_commits = Commits shown
+git.changed_files = Changed files
+git.unstage = Unstage
+git.stage = Stage
+git.resolve = Mark as resolved
+git.pull_help_linux = Fast-forward only; more options in the ⋮ menu
+git.graph_help_linux = Click: select · Ctrl-click: several · double-click: view changes
+git.no_repository_hint_linux = Use “cd” to enter a folder with Git and it will show up here.
 
 history.use_failed = Couldn’t use {path}: {error}
 history.create_failed = Couldn’t create {path}: {error}
@@ -204,6 +226,7 @@ history.pinned = Pinned
 history.preview = Preview
 history.panes.one = 1 pane
 history.panes.other = {n} panes
+history.list = Closed tabs
 
 notify.label_done = finished
 notify.label_failed = failed
@@ -245,6 +268,7 @@ tabs.still_running = “{name}” is still running and will be terminated.
 tabs.some_process = A process
 tabs.reopen_last.one = Reopen the tab from last time
 tabs.reopen_last.other = Reopen the {n} tabs from last time
+tabs.toggle_pin = Pin or unpin
 
 # Buttons and result of a command card: they must fit in its header.
 cards.command = Command
@@ -308,15 +332,23 @@ app.history_off = The history is turned off
 app.history_off_text = Turn it on with tab-history = true in the configuration.
 app.tabs_not_reopened.one = Couldn’t reopen the tab
 app.tabs_not_reopened.other = Couldn’t reopen {n} tabs
-app.still_in_history = It’s still in the history.
+app.still_in_history = Still in the history.
 app.config_not_saved = Couldn’t save the configuration
 app.this_session_only = It applies to this session only.
 app.config_errors = The configuration has errors
 app.config_rest_applied = All other options have been applied.
 app.font_missing = font-family: “{name}” isn’t installed; using the system font
 app.config_header = # antTerm configuration
+app.config_not_created = Couldn’t create the configuration
+app.pin_not_opened = Couldn’t open a pinned tab
+app.pin_kept = It’s still saved for next time.
+app.about = A terminal for development, from the antOs and antFlow family.
 
 cli.help_mac = antTerm [--config PATH] [--smoke-test FOLDER] [--version]\nConfiguration: {path}
+cli.needs_command = {option} needs a command
+cli.needs_folder = {option} needs a folder
+cli.unknown_option = unknown option: {option}
+cli.help_linux = antTerm, a terminal for development.\n\nUsage: antterm [options] [-e command [arguments…]]\n  -d, --working-directory FOLDER  Starting folder\n  -e COMMAND…                     Run a command instead of the shell\n      --smoke-test FOLDER         Automatic interface test; saves screenshots\n      --version                   Show the version\n  -h, --help                      Show this help\n\nConfiguration: ~/.config/antterm/config (or the ANTTERM_CONFIG variable)
 
 menu.about = About antTerm
 menu.open_config = Open configuration…
@@ -380,6 +412,10 @@ menu.rename_tab = Rename tab…
 menu.group_tab = New group with tab…
 menu.tab_color = Tab color
 menu.minimize = Minimize
+menu.main = Menu
+menu.tab = Tab
+menu.tab_bar = Tab bar
+menu.open_config_linux = Open configuration
 
 tasks.title = Tasks in {folder}
 tasks.search = Search for a task
@@ -389,6 +425,7 @@ tasks.type = Type
 tasks.run = Run
 tasks.none = No tasks in this folder
 tasks.sources = antTerm looks in package.json, Makefile, justfile, Taskfile.yml, Cargo.toml, go.mod, Package.swift, and composer.json.
+tasks.list = Tasks
 
 terminal.output_cut = Part of the output is missing
 terminal.no_output = There’s no output
@@ -406,6 +443,7 @@ terminal.paste_text = The current program doesn’t support bracketed paste: eac
 terminal.find = Find
 terminal.find_label = Find in the terminal
 terminal.label = Terminal
+terminal.open_folder = Open folder
 
 pr.no_host = The remote isn’t a recognized web service, so there’s no PR to show.
 pr.switch = Switch to a working branch to view or create its PR.
@@ -432,3 +470,8 @@ pr.no_commits = The branch has no commits of its own yet.
 pr.title = Title
 pr.description = PR description
 pr.create = Create PR…
+pr.needs_gh_linux = Managing the PR here requires GitHub and the “gh” tool.
+pr.title_label = PR title
+
+keys.enter = Enter
+keys.ctrl_enter = Ctrl+Enter

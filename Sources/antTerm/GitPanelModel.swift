@@ -220,7 +220,7 @@ final class GitPanelModel: ObservableObject {
     }
     func resolve(_ step: Repository.Step) {
         guard let op = snap.operation else { return }
-        let go = { [weak self] in guard let self else { return }; run("\(op.rawValue) --\(step.rawValue)…") { $0.resolve(op, step) } }
+        let go = { [weak self] in guard let self else { return }; run("\(op.rawValue) --\(step)…") { $0.resolve(op, step) } }
         if step == .abort { confirm(tr("git.abort_title", ["operation": op.rawValue]), tr("git.abort_text"), tr("git.abort"), go) } else { go() }
     }
     private func showConflicts() { tab = .changes }

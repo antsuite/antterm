@@ -590,7 +590,7 @@ final class SmokeTest {
         g.cherryPick(g.snap.commits.filter { $0.subject == "Choca" }); wait("conflicto visible") { idle() && g.snap.operation == .cherryPick && g.snap.conflicts == 1 && g.notice?.isError == true }
         panelShot("8-git-conflicto")
         GitPanelModel.autoAnswer = "x"
-        g.resolve(.abort); wait("abortar lo deja limpio") { idle() && g.snap.operation == nil && g.snap.changes.isEmpty }
+        g.resolve(.abort); check("y dice qué hace: \(g.busy ?? "nada")", g.busy == "cherry-pick --abort…"); wait("abortar lo deja limpio") { idle() && g.snap.operation == nil && g.snap.changes.isEmpty }
 
         // Push a un remoto en disco y PR con `gh` simulado
         g.push(); wait("publicar rama") { idle() && g.snap.isPublished && !git("ls-remote", "origin", "refs/heads/feature/carrito").isEmpty }

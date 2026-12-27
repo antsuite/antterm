@@ -1,7 +1,7 @@
 # Configuración de antTerm. Formato: clave = valor. Un valor vacío restaura el predeterminado.
 # Recarga con ⌘⇧, (menú antTerm ▸ Recargar configuración).
 
-# Idioma de la app: auto, es o en. Se aplica al reiniciar. El inglés aún está incompleto; de momento, auto es español.
+# Idioma de la app: auto, es o en. Con auto, el del sistema. Se aplica al reiniciar.
 # language = auto
 
 # font-family = Menlo

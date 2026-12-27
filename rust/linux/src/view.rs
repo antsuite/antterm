@@ -6,6 +6,7 @@ use antterm_core::history::short_directory;
 use antterm_core::config::unescape;
 use antterm_core::input::{ALT, CMD, CTRL, SHIFT};
 use antterm_core::*;
+use antterm_core::t;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -264,7 +265,7 @@ impl TerminalView {
         i.config.replace(config);
         v.update_font();
         v.set_cursor_from_name(Some("text"));
-        v.update_property(&[gtk::accessible::Property::Label("Terminal")]);
+        v.update_property(&[gtk::accessible::Property::Label(t!("terminal.label"))]);
         v.connect_input();
         Ok(v)
     }
@@ -681,7 +682,7 @@ impl TerminalView {
         // Un fallo inmediato (p. ej. un comando inexistente) se deja a la vista.
         if code != 0 && i.started.get().is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
             i.failed_to_start.set(true);
-            let m = format!("\r\n\x1b[0;33m[El proceso terminó con código {code}. Pulsa una tecla para cerrar.]\x1b[0m");
+            let m = format!("\r\n\x1b[0;33m{}\x1b[0m", t!("terminal.exited", code = code));
             self.session().with(|t| t.feed(m.as_bytes()));
             self.queue_draw()
         } else {
@@ -1323,8 +1324,8 @@ impl TerminalView {
         if !risky {
             return go();
         }
-        let detail = "El programa actual no admite pegado delimitado: cada línea podría ejecutarse al pegarla.\n\n".to_string();
-        ui::confirm(self, "¿Pegar varias líneas?", &(detail + &s.chars().take(300).collect::<String>()), "Pegar", go)
+        let detail = format!("{}\n\n", t!("terminal.paste_text"));
+        ui::confirm(self, t!("terminal.paste_title"), &(detail + &s.chars().take(300).collect::<String>()), t!("menu.paste"), go)
     }
 
     // --- Acciones
@@ -1386,8 +1387,8 @@ impl TerminalView {
             root.add_css_class("ant-search");
             root.set_halign(gtk::Align::End);
             root.set_valign(gtk::Align::Start);
-            let entry = gtk::SearchEntry::builder().placeholder_text("Buscar").width_chars(18).build();
-            entry.update_property(&[gtk::accessible::Property::Label("Buscar en el terminal")]);
+            let entry = gtk::SearchEntry::builder().placeholder_text(t!("terminal.find")).width_chars(18).build();
+            entry.update_property(&[gtk::accessible::Property::Label(t!("terminal.find_label"))]);
             ui::compose(&entry);
             let label = gtk::Label::builder().width_chars(9).xalign(1.0).css_classes(["dim-label", "numeric"]).build();
             root.append(&entry);

@@ -4,6 +4,7 @@ use crate::window::{Group, Tab, Window};
 use antterm_core::groups::{drop_target, group_target, Row, Target};
 use antterm_core::notify::Mark;
 use antterm_core::TabColor;
+use antterm_core::t;
 use gtk::{gdk, gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -71,7 +72,7 @@ fn is(w: &Weak<Tab>, t: &Rc<Tab>) -> bool {
 impl TabBar {
     pub fn new(window: Weak<Window>) -> Rc<TabBar> {
         let list = gtk::Box::builder().css_classes(["ant-tabs"]).accessible_role(gtk::AccessibleRole::TabList).build();
-        list.update_property(&[gtk::accessible::Property::Label("Pestañas")]);
+        list.update_property(&[gtk::accessible::Property::Label(t!("menu.tabs"))]);
         let root = gtk::ScrolledWindow::builder().child(&list).build();
         let b = Rc::new(TabBar {
             root, list, items: RefCell::default(), window, vertical: Cell::new(false), renaming: RefCell::default(), headers: RefCell::default(), dragging: RefCell::default(), held: RefCell::default(), pressed: RefCell::default(), moved: Cell::default(), drop: RefCell::default(), busy: Cell::default(),
@@ -201,7 +202,7 @@ impl TabBar {
         let loose = tabs.iter().filter(|t| t.key.borrow().is_none()).count();
         let pinned = tabs[..loose].iter().filter(|t| t.pinned.get()).count();
         if vertical && pinned > 0 {
-            self.list.append(&gtk::Label::builder().label("FIJADAS").xalign(0.0).css_classes(["heading"]).build())
+            self.list.append(&gtk::Label::builder().label(t!("tabs.pinned_heading")).xalign(0.0).css_classes(["heading"]).build())
         }
         let mut items = Vec::new();
         let mut add_item = |t: &Rc<Tab>| {
@@ -225,12 +226,12 @@ impl TabBar {
         }
         self.items.replace(items);
         self.headers.replace(headers);
-        let add = gtk::Button::builder().has_frame(false).focus_on_click(false).tooltip_text("Nueva pestaña").build();
-        add.update_property(&[gtk::accessible::Property::Label("Nueva pestaña")]);
+        let add = gtk::Button::builder().has_frame(false).focus_on_click(false).tooltip_text(t!("menu.new_tab")).build();
+        add.update_property(&[gtk::accessible::Property::Label(t!("menu.new_tab"))]);
         let inside = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         inside.append(&ui::icon("add"));
         if vertical {
-            inside.append(&gtk::Label::new(Some("Nueva pestaña")))
+            inside.append(&gtk::Label::new(Some(t!("menu.new_tab"))))
         }
         add.set_child(Some(&inside));
         add.set_action_target_value(Some(&"new_tab".to_variant()));
@@ -290,8 +291,8 @@ impl TabBar {
         lines.append(&below);
         root.append(&lines);
         if !t.pinned.get() {
-            let close = gtk::Button::builder().child(&ui::icon("close")).has_frame(false).focus_on_click(false).valign(gtk::Align::Center).tooltip_text("Cerrar pestaña").build();
-            close.update_property(&[gtk::accessible::Property::Label("Cerrar pestaña")]);
+            let close = gtk::Button::builder().child(&ui::icon("close")).has_frame(false).focus_on_click(false).valign(gtk::Align::Center).tooltip_text(t!("menu.close_tab")).build();
+            close.update_property(&[gtk::accessible::Property::Label(t!("menu.close_tab"))]);
             let (w, tab) = (self.window.clone(), Rc::downgrade(t));
             close.connect_clicked(move |_| {
                 if let (Some(w), Some(t)) = (w.upgrade(), tab.upgrade()) {
@@ -475,12 +476,12 @@ impl TabBar {
         let Some(w) = self.window.upgrade() else { return };
         let Some(g) = w.groups().into_iter().find(|g| g.key == key) else { return };
         let (menu, m, end) = (gio::Menu::new(), gio::Menu::new(), gio::Menu::new());
-        m.append(Some(if g.folded { "Desplegar" } else { "Plegar" }), Some("tab.fold"));
+        m.append(Some(if g.folded { t!("tabs.unfold") } else { t!("tabs.fold") }), Some("tab.fold"));
         if !w.by_repository.get() {
-            m.append(Some("Renombrar…"), Some("tab.rename"));
-            m.append(Some("Deshacer grupo"), Some("tab.ungroup"))
+            m.append(Some(t!("tabs.rename")), Some("tab.rename"));
+            m.append(Some(t!("tabs.ungroup")), Some("tab.ungroup"))
         }
-        end.append(Some("Cerrar sus pestañas"), Some("tab.close"));
+        end.append(Some(t!("tabs.close_all")), Some("tab.close"));
         menu.append_section(None, &m);
         menu.append_section(None, &end);
         let group = gio::SimpleActionGroup::new();
@@ -502,13 +503,13 @@ impl TabBar {
     }
     fn menu(&self, t: &Rc<Tab>, x: f64, y: f64) {
         let (menu, m) = (gio::Menu::new(), gio::Menu::new());
-        m.append(Some("Renombrar…"), Some("tab.rename"));
+        m.append(Some(t!("tabs.rename")), Some("tab.rename"));
         let colors = gio::Menu::new();
         TabColor::ALL.iter().for_each(|c| colors.append(Some(c.label()), Some(&format!("tab.color::{}", c.id()))));
         let none = gio::Menu::new();
-        none.append(Some("Ninguno"), Some("tab.color::none"));
+        none.append(Some(t!("tabs.no_color")), Some("tab.color::none"));
         colors.append_section(None, &none);
-        m.append_submenu(Some("Color"), &colors);
+        m.append_submenu(Some(t!("tabs.color")), &colors);
         let groups = self.window.upgrade().filter(|w| !w.by_repository.get()).map(|w| w.groups());
         if let Some(g) = &groups {
             let (to, other) = (gio::Menu::new(), gio::Menu::new());
@@ -518,16 +519,16 @@ impl TabBar {
                 i.set_action_and_target_value(Some("tab.group"), Some(&g.key.to_variant()));
                 to.append_item(&i)
             }
-            other.append(Some("Nuevo grupo…"), Some("tab.newgroup"));
+            other.append(Some(t!("tabs.new_group")), Some("tab.newgroup"));
             if t.group.borrow().is_some() {
-                other.append(Some("Sacar del grupo"), Some("tab.ungroup"))
+                other.append(Some(t!("tabs.leave_group")), Some("tab.ungroup"))
             }
             to.append_section(None, &other);
-            m.append_submenu(Some("Mover a grupo"), &to)
+            m.append_submenu(Some(t!("tabs.move_to_group")), &to)
         }
-        m.append(Some(if t.pinned.get() { "Soltar pestaña" } else { "Fijar pestaña" }), Some("tab.pin"));
+        m.append(Some(if t.pinned.get() { t!("tabs.unpin") } else { t!("tabs.pin") }), Some("tab.pin"));
         let end = gio::Menu::new();
-        end.append(Some("Cerrar pestaña"), Some("tab.close"));
+        end.append(Some(t!("menu.close_tab")), Some("tab.close"));
         menu.append_section(None, &m);
         menu.append_section(None, &end);
 
@@ -582,7 +583,7 @@ impl TabBar {
         self.end_rename(true);
         let place = self.items.borrow().iter().find(|i| is(&i.tab, t)).map(|i| (i.line.clone(), i.label.clone()));
         if let Some((line, label)) = place {
-            self.edit(What::Tab(Rc::downgrade(t)), &line, &label, t.name.borrow().as_deref().unwrap_or(""), &t.automatic_title(), "Nombre de la pestaña")
+            self.edit(What::Tab(Rc::downgrade(t)), &line, &label, t.name.borrow().as_deref().unwrap_or(""), &t.automatic_title(), t!("tabs.name"))
         }
     }
     pub fn begin_rename_group(&self, key: &str) {
@@ -592,7 +593,7 @@ impl TabBar {
         }
         let place = self.headers.borrow().iter().find(|h| h.key == key).map(|h| (h.root.clone(), h.label.clone()));
         if let Some((line, label)) = place {
-            self.edit(What::Group(key.into()), &line, &label, key, key, "Nombre del grupo")
+            self.edit(What::Group(key.into()), &line, &label, key, key, t!("tabs.group_name"))
         }
     }
     fn edit(&self, what: What, line: &gtk::Box, label: &gtk::Label, text: &str, placeholder: &str, name: &str) {
@@ -682,7 +683,7 @@ fn show_mark(l: &gtk::Label, mark: Option<Mark>) {
 fn describe_group(h: &Header, g: &Group) {
     show_mark(&h.mark, g.mark);
     let said = g.mark.map_or(String::new(), |m| format!(", {}", m.label()));
-    h.root.update_property(&[gtk::accessible::Property::Label(&format!("Grupo {}, {} {}{said}", g.name, g.count, if g.count == 1 { "pestaña" } else { "pestañas" }))])
+    h.root.update_property(&[gtk::accessible::Property::Label(&(t!("tabs.group_label", name = g.name, n = g.count) + &said))])
 }
 fn describe(i: &Item, t: &Rc<Tab>) {
     let (title, (detail, is_branch)) = (t.title(), t.detail());
@@ -692,7 +693,7 @@ fn describe(i: &Item, t: &Rc<Tab>) {
     i.root.set_tooltip_text(Some(&if detail.is_empty() { title.clone() } else { format!("{title}\n{detail}") }));
     let mark = t.mark.get();
     show_mark(&i.mark, mark);
-    let about = if detail.is_empty() { String::new() } else { format!(", {}{detail}", if is_branch { "rama " } else { "" }) };
+    let about = if detail.is_empty() { String::new() } else { format!(", {}", if is_branch { t!("tabs.branch_label", name = detail) } else { detail.clone() }) };
     let said = mark.map_or(String::new(), |m| format!(", {}", m.label()));
-    i.root.update_property(&[gtk::accessible::Property::Label(&format!("{title}{about}{said}{}{color}", if t.pinned.get() { ", fijada" } else { "" }))])
+    i.root.update_property(&[gtk::accessible::Property::Label(&format!("{title}{about}{said}{}{color}", if t.pinned.get() { format!(", {}", t!("tabs.pinned_label")) } else { String::new() }))])
 }

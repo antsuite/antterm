@@ -714,7 +714,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     private var errorTurn = 0
     private static func text(_ t: Terminal, _ p: FilePlace) -> String { t.text(in: Selection(anchor: p.start, head: p.end)) }
     /// Los editores que abren las pruebas y los de verdad pasan por aquí.
-    private static let files = DispatchQueue(label: "archivos", qos: .userInitiated, attributes: .concurrent)
+    private static let files = DispatchQueue(label: "files", qos: .userInitiated, attributes: .concurrent)
     private lazy var errorQueue = DispatchQueue(label: "errors", qos: .userInitiated)
 
     private func setPlace(_ p: FilePlace?) {

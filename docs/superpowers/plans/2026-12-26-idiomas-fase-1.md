@@ -187,6 +187,6 @@
 ### Task 6: Comprobación entera
 
 - [x] `Tools/test.sh`; `Tools/build.sh` y prueba de humo de Mac → «HUMO: OK»; `Tools/test-linux.sh` → sin fallos; `Tools/test-nix.sh` → sin fallos.
-- [ ] En Mac y Linux, con una configuración de prueba y `language = en`: una tarjeta interrumpida dice «Interrupted», un error de configuración sale en inglés y `echo $LANG $ANTTERM_LANGUAGE` da lo mismo que con `es`. El resto sigue en español: es lo esperado en esta fase.
+- [x] En Mac y Linux, con una configuración de prueba y `language = en`: una tarjeta interrumpida dice «Interrupted», un error de configuración sale en inglés y `echo $LANG $ANTTERM_LANGUAGE` da lo mismo que con `es`. El resto sigue en español: es lo esperado en esta fase. Cubierto en las fases 2 y 3 por los recorridos en inglés de Mac y de Linux.
 - [x] Buscar en `rust/core/src`, sin pruebas ni comentarios, literales con tildes, «» o frases en español: solo quedan los `panic!` internos.
 - [x] Revisión independiente, una pasada de correcciones con prueba previa y mensaje de commit.

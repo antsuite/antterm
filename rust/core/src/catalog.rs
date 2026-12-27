@@ -1,7 +1,7 @@
 //! Los textos de antTerm: un archivo por idioma en `rust/core/locales`, incluidos en el binario.
 //! Se piden con `t!("clave")` o `t!("clave", nombre = valor)`.
 use crate::lang::{self, Lang};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::sync::OnceLock;
 
@@ -81,6 +81,17 @@ pub fn text(key: &'static str) -> &'static str {
 pub fn fill(key: &str, vars: &Vars) -> String {
     let l = lang::current();
     render(l, &catalog(l).entries, &catalog(Lang::En).entries, key, vars)
+}
+
+/// Las palabras de más de tres letras, en minúsculas.
+fn words(s: &str) -> impl Iterator<Item = String> + '_ {
+    s.split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() > 3).map(str::to_lowercase)
+}
+/// La primera palabra de `text` que solo sale en los textos del otro idioma. Lo usan las pruebas para encontrar lo que quedó sin traducir.
+pub fn foreign(text: &str, lang: Lang) -> Option<String> {
+    static ALL: OnceLock<[HashSet<String>; 2]> = OnceLock::new();
+    let all = ALL.get_or_init(|| Lang::ALL.map(|l| catalog(l).entries.values().flat_map(|v| words(v)).collect()));
+    words(text).find(|w| !all[lang as usize].contains(w) && all.iter().any(|a| a.contains(w)))
 }
 
 /// Un texto del catálogo: `&'static str` sin variables, `String` con ellas. La variable `n` elige el plural.

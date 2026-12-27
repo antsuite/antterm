@@ -2,6 +2,7 @@
 use antterm_core::input::{ALT, CMD, CTRL, SHIFT};
 use antterm_core::tabs::look;
 use antterm_core::{luminance, Config, KeyTrigger, TabColor};
+use antterm_core::t;
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -177,14 +178,14 @@ pub fn alert(w: Option<&gtk::Window>, title: &str, text: &str) {
     if AUTO_ANSWER.with_borrow(|a| a.is_some()) {
         return eprintln!("{title}: {text}");
     }
-    gtk::AlertDialog::builder().message(title).detail(text).buttons(["Aceptar"]).modal(true).build().show(w)
+    gtk::AlertDialog::builder().message(title).detail(text).buttons([t!("common.ok")]).modal(true).build().show(w)
 }
 pub fn confirm(at: &impl IsA<gtk::Widget>, title: &str, text: &str, button: &str, go: impl FnOnce() + 'static) {
     if AUTO_ANSWER.with_borrow(|a| a.is_some()) {
         ASKED.with_borrow_mut(|a| *a = title.into());
         return go();
     }
-    let d = gtk::AlertDialog::builder().message(title).detail(text).buttons(["Cancelar", button]).cancel_button(0).default_button(1).modal(true).build();
+    let d = gtk::AlertDialog::builder().message(title).detail(text).buttons([t!("common.cancel"), button]).cancel_button(0).default_button(1).modal(true).build();
     let at = at.as_ref().clone();
     d.choose(window_of(&at).as_ref(), gio::Cancellable::NONE, move |r| {
         at.grab_focus();
@@ -299,7 +300,7 @@ pub fn show_diff(at: &impl IsA<gtk::Widget>, title: &str, text: &str) -> gtk::Wi
     tag("hunk", pick("#6ccfd6", "#0a6c74"), None);
     tag("meta", pick("#9aa3b2", "#5c6473"), None);
     let mut at_end = b.end_iter();
-    let lines: Vec<&str> = if text.is_empty() { vec!["Sin diferencias de texto."] } else { text.lines().collect() };
+    let lines: Vec<&str> = if text.is_empty() { vec![t!("git.no_text_changes")] } else { text.lines().collect() };
     for l in lines.iter().take(MAX) {
         let name = if ["+++", "---", "diff ", "index "].iter().any(|p| l.starts_with(p)) {
             "meta"
@@ -315,7 +316,7 @@ pub fn show_diff(at: &impl IsA<gtk::Widget>, title: &str, text: &str) -> gtk::Wi
         if name.is_empty() { b.insert(&mut at_end, &line) } else { b.insert_with_tags_by_name(&mut at_end, &line, &[name]) }
     }
     if lines.len() > MAX {
-        b.insert(&mut at_end, &format!("… diff recortado ({} líneas)", lines.len()))
+        b.insert(&mut at_end, &t!("git.diff_cut", count = lines.len()))
     }
     b.place_cursor(&b.start_iter());
     w.set_child(Some(&gtk::ScrolledWindow::builder().child(&v).build()));
@@ -441,10 +442,10 @@ pub fn menu(c: &Config, sections: &[&[(&str, &str)]]) -> gio::Menu {
 /// `card`: título y acción, del grupo `card`, de lo que se puede hacer con la tarjeta bajo el ratón.
 pub fn context_menu(c: &Config, card: &[(&str, &str, Option<&str>)], file: bool) -> gio::Menu {
     let m = menu(c, &[
-        &[("Copiar", "copy_to_clipboard"), ("Pegar", "paste_from_clipboard")],
-        &[("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down")],
-        &[("Limpiar", "clear_screen"), ("Reiniciar terminal", "reset")],
-        &[("Cerrar panel", "close_surface")],
+        &[(t!("menu.copy"), "copy_to_clipboard"), (t!("menu.paste"), "paste_from_clipboard")],
+        &[(t!("menu.split_right"), "new_split:right"), (t!("menu.split_down"), "new_split:down")],
+        &[(t!("menu.clear"), "clear_screen"), (t!("menu.reset"), "reset")],
+        &[(t!("menu.close_pane"), "close_surface")],
     ]);
     if !card.is_empty() {
         let part = gio::Menu::new();
@@ -453,7 +454,7 @@ pub fn context_menu(c: &Config, card: &[(&str, &str, Option<&str>)], file: bool)
     }
     if file {
         let part = gio::Menu::new();
-        [("Abrir en el editor", "open"), ("Copiar ruta", "copy-path"), ("Abrir carpeta", "reveal")].iter().for_each(|(t, a)| part.append(Some(t), Some(&format!("file.{a}"))));
+        [(t!("terminal.open_in_editor"), "open"), (t!("terminal.copy_path"), "copy-path"), (t!("terminal.open_folder"), "reveal")].iter().for_each(|(t, a)| part.append(Some(t), Some(&format!("file.{a}"))));
         m.insert_section(0, None, &part)
     }
     m
@@ -471,36 +472,36 @@ pub fn explain(menu: &gtk::Widget, title: &str, text: Option<&str>) {
 }
 pub fn main_menu(c: &Config) -> gio::Menu {
     let m = menu(c, &[
-        &[("Nueva ventana", "new_window"), ("Nueva pestaña", "new_tab")],
-        &[("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history")],
-        &[("Tareas del proyecto…", "show_tasks")],
-        &[("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), ("Ampliar panel", "toggle_split_zoom"), ("Igualar paneles", "equalize_splits")],
-        &[("Buscar…", "start_search"), ("Error siguiente", "next_error"), ("Error anterior", "previous_error"), ("Panel Git", "toggle_git_panel"), ("Limpiar", "clear_screen"), ("Pantalla completa", "toggle_fullscreen")],
-        &[("Aumentar texto", "increase_font_size"), ("Reducir texto", "decrease_font_size"), ("Tamaño original", "reset_font_size")],
-        &[("Abrir configuración", "open_config"), ("Recargar configuración", "reload_config")],
+        &[(t!("menu.new_window"), "new_window"), (t!("menu.new_tab"), "new_tab")],
+        &[(t!("menu.reopen_tab"), "reopen_tab"), (t!("menu.reopen_session"), "reopen_session"), (t!("menu.history"), "show_history")],
+        &[(t!("menu.tasks"), "show_tasks")],
+        &[(t!("menu.split_right"), "new_split:right"), (t!("menu.split_down"), "new_split:down"), (t!("menu.zoom"), "toggle_split_zoom"), (t!("menu.equalize"), "equalize_splits")],
+        &[(t!("menu.find"), "start_search"), (t!("menu.next_error"), "next_error"), (t!("menu.previous_error"), "previous_error"), (t!("menu.git_panel"), "toggle_git_panel"), (t!("menu.clear"), "clear_screen"), (t!("menu.full_screen"), "toggle_fullscreen")],
+        &[(t!("menu.bigger"), "increase_font_size"), (t!("menu.smaller"), "decrease_font_size"), (t!("menu.actual_size"), "reset_font_size")],
+        &[(t!("menu.open_config_linux"), "open_config"), (t!("menu.reload_config"), "reload_config")],
     ]);
-    let tab = menu(c, &[&[("Renombrar…", "rename_tab"), ("Fijar o soltar", "toggle_tab_pin")], &[("Cerrar pestaña", "close_tab")]]);
+    let tab = menu(c, &[&[(t!("tabs.rename"), "rename_tab"), (t!("tabs.toggle_pin"), "toggle_tab_pin")], &[(t!("menu.close_tab"), "close_tab")]]);
     let mut colors: Vec<(&str, String)> = TabColor::ALL.iter().map(|k| (k.label(), format!("tab_color:{}", k.id()))).collect();
-    colors.push(("Ninguno", "tab_color:none".into()));
+    colors.push((t!("tabs.no_color"), "tab_color:none".into()));
     let colors: Vec<(&str, &str)> = colors.iter().map(|(t, a)| (*t, a.as_str())).collect();
-    tab.append_submenu(Some("Color"), &menu(c, &[&colors]));
-    tab.append_section(None, &menu(c, &[&[("Nuevo grupo con la pestaña…", "new_tab_group"), ("Sacar del grupo", "ungroup_tab")]]));
+    tab.append_submenu(Some(t!("tabs.color")), &menu(c, &[&colors]));
+    tab.append_section(None, &menu(c, &[&[(t!("menu.group_tab"), "new_tab_group"), (t!("tabs.leave_group"), "ungroup_tab")]]));
     let place = gio::Menu::new();
-    for (title, id) in [("Arriba", "top"), ("A la izquierda", "left"), ("A la derecha", "right")] {
+    for (title, id) in [(t!("menu.tabs_top"), "top"), (t!("menu.tabs_left"), "left"), (t!("menu.tabs_right"), "right")] {
         place.append(Some(title), Some(&format!("app.tab-position::{id}")))
     }
     let how = gio::Menu::new();
-    for (title, id) in [("Agrupar a mano", "manual"), ("Agrupar por repositorio", "repository")] {
+    for (title, id) in [(t!("menu.group_manual"), "manual"), (t!("menu.group_repository"), "repository")] {
         how.append(Some(title), Some(&format!("app.tab-groups::{id}")))
     }
     place.append_section(None, &how);
     let tabs = gio::Menu::new();
-    tabs.append_submenu(Some("Pestaña"), &tab);
-    tabs.append_submenu(Some("Barra de pestañas"), &place);
+    tabs.append_submenu(Some(t!("menu.tab")), &tab);
+    tabs.append_submenu(Some(t!("menu.tab_bar")), &place);
     m.insert_section(1, None, &tabs);
     let end = gio::Menu::new();
-    end.append(Some("Acerca de antTerm"), Some("app.about"));
-    let quit = gio::MenuItem::new(Some("Salir"), None);
+    end.append(Some(t!("menu.about")), Some("app.about"));
+    let quit = gio::MenuItem::new(Some(t!("app.quit")), None);
     quit.set_action_and_target_value(Some("app.do"), Some(&"quit".to_variant()));
     end.append_item(&quit);
     m.append_section(None, &end);
