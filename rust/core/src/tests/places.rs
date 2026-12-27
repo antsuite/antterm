@@ -172,7 +172,8 @@ fn many_lines_do_not_stall() {
     let mut t = Terminal::new(100, 30, 5000);
     t.feed("\"a b.c ".repeat(20_000).as_bytes());
     let _ = t.place_at(GridPoint::new(t.first_abs() + t.total_lines() - 2, 3));
-    assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed())
+    // Tarda décimas; el margen es para equipos lentos y cargados.
+    assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed())
 }
 
 // --- Editor

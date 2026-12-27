@@ -39,6 +39,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo fetch --locked --manifest-path rust/ffi/Cargo.toml
+      # La cuenta de estas máquinas usa bash; las pruebas esperan el shell normal de macOS.
+      - run: sudo chsh -s /bin/zsh "$USER"
       - name: Pruebas
         run: Tools/test.sh
         env:

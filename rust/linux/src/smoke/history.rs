@@ -98,6 +98,16 @@ pub async fn history(t: &Test) {
     r.clear();
     t.check("vaciar", closed().is_empty() && !on_disk().contains("colorada"));
 
+    // Dividir nada más abrir la pestaña, antes de que la ventana devuelva el foco pendiente
+    t.app.perform("new_tab");
+    let old = t.view();
+    t.app.perform("new_split:right");
+    let new = t.view();
+    pause(500).await;
+    t.check("al dividir enseguida, el foco se queda en el panel nuevo", new != old && t.view() == new && new.is_focus());
+    t.close();
+    r.clear();
+
     // Divisiones
     let d = t.fresh("div").await;
     t.say("echo U''NO", "UNO").await;

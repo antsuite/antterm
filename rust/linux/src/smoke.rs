@@ -33,17 +33,25 @@ impl Test {
         println!("{} {mode}{name}", if ok { "✓" } else { "✗" });
         if !ok && self.app.current().and_then(|w| w.current()).is_some() {
             let p = &self.tab().panel;
-            println!("  panel: libre={} operación={:?} aviso={:?}", p.is_idle(), p.snapshot().operation.map(|o| o.verb()), p.notice())
+            println!("  panel: libre={} operación={:?} aviso={:?}", p.is_idle(), p.snapshot().operation.map(|o| o.verb()), p.notice());
+            self.view().session().with(|t| println!("  pantalla {}×{}, cursor en {},{}:\n{}", t.cols(), t.rows(), t.cursor_x(), t.cursor_y(), t.screen_text().trim_end()))
         }
         let c = if ok { &self.ok } else { &self.bad };
         c.set(c.get() + 1)
     }
     async fn until(&self, name: &str, f: impl Fn() -> bool) {
         let end = Instant::now() + Duration::from_secs(8);
-        while !f() && Instant::now() < end {
+        // Una sola lectura decide: la salida sigue llegando desde otro hilo.
+        let ok = loop {
+            if f() {
+                break true;
+            }
+            if Instant::now() >= end {
+                break false;
+            }
             glib::timeout_future(Duration::from_millis(15)).await
-        }
-        self.check(name, f())
+        };
+        self.check(name, ok)
     }
     fn tab(&self) -> Rc<Tab> {
         self.app.current().and_then(|w| w.current()).expect("sin pestaña")
@@ -57,10 +65,21 @@ impl Test {
     async fn shot(&self, name: &str) {
         glib::timeout_future(Duration::from_millis(250)).await;
         let Some(w) = self.app.current().map(|w| w.win.clone()) else { return };
-        let (p, s) = (gtk::WidgetPaintable::new(Some(&w)), gtk::Snapshot::new());
-        let (pw, ph) = (w.width() as f64, w.height() as f64);
-        p.snapshot(&s, pw, ph);
-        let texture = s.to_node().and_then(|n| Some(w.native()?.renderer()?.render_texture(n, Some(&graphene::Rect::new(0.0, 0.0, pw as f32, ph as f32)))));
+        let render = || {
+            let (p, s) = (gtk::WidgetPaintable::new(Some(&w)), gtk::Snapshot::new());
+            let (pw, ph) = (w.width() as f64, w.height() as f64);
+            p.snapshot(&s, pw, ph);
+            s.to_node().and_then(|n| Some(w.native()?.renderer()?.render_texture(n, Some(&graphene::Rect::new(0.0, 0.0, pw as f32, ph as f32)))))
+        };
+        // Con el equipo cargado, puede no haber nada dibujado todavía.
+        let mut texture = render();
+        for _ in 0..50 {
+            if texture.is_some() {
+                break;
+            }
+            glib::timeout_future(Duration::from_millis(100)).await;
+            texture = render()
+        }
         let mode = Some(self.mode.get()).filter(|m| !m.is_empty()).map_or(String::new(), |m| format!("-{}", m.replace(' ', "-")));
         let saved = texture.is_some_and(|t| t.save_to_png(format!("{}/{name}{mode}.png", self.dir)).is_ok());
         if !saved {
@@ -133,7 +152,7 @@ async fn terminal(t: &Test, cards: bool) {
     t.check("la letra es monoespaciada", v.font_is_fixed());
     t.shows("ejecuta y muestra UTF-8", "A=42 ñandú").await;
 
-    v.send_text("clear; printf '\\033[1;31mrojo\\033[0m \\033[3;32mcursiva\\033[0m \\033[4:3;58;5;208mondulado\\033[0m \\033[9mtachado\\033[0m \\033[7minverso\\033[0m\\n'; for i in 0 1 2 3 4 5 6 7; do printf \"\\033[4${i}m   \\033[10${i}m   \"; done; printf '\\033[0m\\n┌─┬─┐ ╔═╦═╗ ╭───╮ ▁▂▃▄▅▆▇█ ░▒▓ ⣿⡇ ┃┏┓\\n│a│b│ ║a║b║ │ ñ │ ┄┄┅┅ ╱╲╳\\n└─┴─┘ ╚═╩═╝ ╰───╯\\n'; echo fin\r");
+    v.send_text("clear; printf '\\033[1;31mrojo\\033[0m \\033[3;32mcursiva\\033[0m \\033[4:3;58;5;208mondulado\\033[0m \\033[9mtachado\\033[0m \\033[7minverso\\033[0m\\n'; for i in 0 1 2 3 4 5 6 7; do printf \"\\033[4${i}m   \\033[10${i}m   \"; done; printf '\\033[0m\\n┌─┬─┐ ╔═╦═╗ ╭───╮ ▁▂▃▄▅▆▇█ ░▒▓ ⣿⡇ ┃┏┓\\n│a│b│ ║a║b║ │ ñ │ ┄┄┅┅ ╱╲╳\\n└─┴─┘ ╚═╩═╝ ╰───╯\\n'; echo fi''n\r");
     t.shows("dibuja colores y marcos", "fin").await;
     t.shot("1-colores").await;
 

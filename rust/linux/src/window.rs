@@ -25,6 +25,8 @@ pub struct Tab {
     pub panel: Rc<GitPanel>,
     panes: RefCell<Vec<TerminalView>>,
     active: RefCell<TerminalView>,
+    /// El que recupera el foco al acabar de cambiar de pestaña. Elegir uno lo anula.
+    refocus: RefCell<Option<TerminalView>>,
     /// None: título automático.
     pub name: RefCell<Option<String>>,
     pub color: Cell<Option<TabColor>>,
@@ -145,7 +147,7 @@ impl Tab {
         root.set_shrink_end_child(false);
         panel.root.set_visible(false);
         let t = Rc::new(Tab {
-            root, splits, panel, panes: RefCell::default(), active: RefCell::new(v.clone()), name: RefCell::default(), color: Cell::default(),
+            root, splits, panel, panes: RefCell::default(), active: RefCell::new(v.clone()), refocus: RefCell::default(), name: RefCell::default(), color: Cell::default(),
             pinned: Cell::default(), group: RefCell::default(), key: RefCell::default(), place: RefCell::default(), place_of: RefCell::default(), lookup: Cell::default(), settled: Cell::default(), mark: Cell::default(), last_directory, record: RefCell::default(), missing: RefCell::default(), panel_choice: Cell::new(None),
             panel_placed: Cell::new(false), window: Rc::downgrade(window),
         });
@@ -167,6 +169,7 @@ impl Tab {
     }
     /// Da el foco a un panel; las acciones siguientes ya se dirigen a él.
     pub fn focus(&self, v: &TerminalView) {
+        self.refocus.take();
         self.active.replace(v.clone());
         v.grab_focus();
         self.panes().iter().for_each(|p| p.queue_draw());
@@ -537,8 +540,10 @@ impl Window {
             // se recuerda el que estaba en uso.
             let Some(w) = me.upgrade() else { return };
             let Some(t) = w.tab_at(n) else { return };
-            let v = t.active();
+            t.refocus.borrow_mut().get_or_insert_with(|| t.active());
             glib::idle_add_local_once(move || {
+                // Si entretanto se eligió otro panel, por ejemplo al dividir, manda ese.
+                let v = t.refocus.take().unwrap_or_else(|| t.active());
                 if let Some((a, t)) = w.app.upgrade().zip(w.current()) {
                     a.notifier.seen(&a, &t)
                 }
