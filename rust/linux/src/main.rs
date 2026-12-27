@@ -10,6 +10,7 @@ mod recorder;
 mod smoke;
 mod split;
 mod tabbar;
+mod tasks;
 mod ui;
 mod view;
 mod window;
@@ -22,6 +23,8 @@ use std::rc::Rc;
 use history::History;
 use notifier::Notifier;
 use recorder::Recorder;
+use tasks::Tasks;
+use view::TerminalView;
 use window::{Launch, Window};
 
 pub struct App {
@@ -35,6 +38,9 @@ pub struct App {
     pub recorder: Rc<Recorder>,
     pub notifier: Notifier,
     pub history: RefCell<Option<Rc<History>>>,
+    pub tasks: RefCell<Option<Rc<Tasks>>>,
+    /// Las tareas lanzadas desde que se abrió la app, la última delante.
+    pub recent_tasks: RefCell<Vec<String>>,
     /// Las que había abiertas al acabar la vez anterior.
     last_session: RefCell<Vec<String>>,
     /// Repositorio y rama de una carpeta. Las pruebas la sustituyen.
@@ -63,6 +69,7 @@ impl App {
             "reopen_tab" => self.reopen(self.recorder.store().map(|s| s.last_group()).unwrap_or_default(), None),
             "reopen_session" => self.reopen(self.remaining(), None),
             "show_history" => self.show_history(),
+            "show_tasks" => self.show_tasks(),
             "open_config" => self.open_config(),
             "reload_config" => self.reload(Config::load()),
             "tab_position" => self.set_bar("tab-position", arg),
@@ -155,6 +162,51 @@ impl App {
         let h = open.unwrap_or_else(|| History::new(self));
         self.history.replace(Some(h.clone()));
         h.show(self.current())
+    }
+
+    // --- Tareas del proyecto
+
+    fn show_tasks(self: &Rc<Self>) {
+        let Some((w, t)) = self.current().and_then(|w| Some((w.clone(), w.current()?))) else { return };
+        let v = t.active();
+        let Some(directory) = v.session().working_directory() else { return v.display().beep() };
+        if let Some(old) = self.tasks.take() {
+            old.win.close()
+        }
+        self.tasks.replace(Some(Tasks::new(self, &w, &v, directory)));
+    }
+    /// En el panel si su prompt está vacío y sigue en esa carpeta; si no, en una pestaña nueva.
+    pub fn launch_task(self: &Rc<Self>, task: &antterm_core::tasks::Task, directory: &str, pane: Option<TerminalView>, over: Option<Rc<Window>>, new_tab: bool) {
+        // Su pestaña pudo pasar a otra ventana, o cerrarse, con la lista abierta.
+        let place = pane.and_then(|v| {
+            self.windows.borrow().iter().find_map(|w| Some((w.clone(), w.tabs.borrow().iter().find(|t| t.panes().contains(&v))?.clone(), v.clone())))
+        });
+        let mut done = false;
+        if let Some((w, t, v)) = place.as_ref().filter(|_| !new_tab) {
+            if v.session().working_directory().as_deref() == Some(directory) && v.launch(task) {
+                w.win.present();
+                w.select(t);
+                t.focus(v);
+                done = true
+            }
+        }
+        if !done {
+            let open = |w: &Rc<Window>| self.windows.borrow().iter().any(|x| Rc::ptr_eq(x, w));
+            let Some(w) = place.as_ref().map(|p| p.0.clone()).or(over.filter(open)).or_else(|| self.current()) else { return };
+            let like = place.map(|p| p.1).or_else(|| w.current());
+            let l = Launch { directory: Some(directory.into()), font_size: like.as_ref().map(|t| t.active().font_size()), ..Default::default() };
+            w.win.present();
+            if w.add_tab(l, like.as_ref()).is_none() {
+                return;
+            }
+            if let Some(t) = w.current() {
+                t.active().session().run_when_ready(task.text(), !task.needs_args, directory)
+            }
+        }
+        let mut recent = self.recent_tasks.borrow_mut();
+        recent.retain(|r| *r != task.id);
+        recent.insert(0, task.id.clone());
+        recent.truncate(50)
     }
 
     fn alert(&self, title: &str, text: &str) {
@@ -311,7 +363,7 @@ fn main() -> glib::ExitCode {
         flags |= gio::ApplicationFlags::NON_UNIQUE
     }
     let gtk = gtk::Application::new(Some("dev.antterm.app"), flags);
-    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), notifier: Notifier::default(), history: RefCell::default(), last_session: RefCell::default(), find_place: RefCell::new(std::sync::Arc::new(|d| git::head::place(d.as_ref()))) });
+    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), notifier: Notifier::default(), history: RefCell::default(), tasks: RefCell::default(), recent_tasks: RefCell::default(), last_session: RefCell::default(), find_place: RefCell::new(std::sync::Arc::new(|d| git::head::place(d.as_ref()))) });
 
     let (a, testing) = (app.clone(), smoke.is_some());
     gtk.connect_startup(move |g| {

@@ -311,6 +311,10 @@ impl Terminal {
         if !command.chars().all(|c| !c.is_control() || matches!(c, '\n' | '\t') && paste) {
             return false;
         }
+        self.prompt_is_empty()
+    }
+    /// El shell espera una orden y no hay nada escrito.
+    pub fn prompt_is_empty(&self) -> bool {
         let writing = self.cards().next_back().filter(|c| c.state == CardState::Writing && self.cards_active());
         let Some(input) = writing.and_then(|c| c.input).filter(|p| self.after_prompt(*p)) else { return false };
         // Tras una fila llena, el cursor puede seguir en ella o estar ya en la siguiente.

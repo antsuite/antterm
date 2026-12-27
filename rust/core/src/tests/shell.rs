@@ -1926,3 +1926,134 @@ fn con_comando_no_hay_marcas() {
     let s = Session::open(SessionOptions { command: Some(vec!["/bin/sh".into(), "-c".into(), "exit".into()]), cards: true, ..Default::default() }, |_| {}).unwrap();
     assert_eq!(s.with(|t| t.cards().count()), 0)
 }
+
+// --- Tareas del proyecto
+
+/// Escribe un 2 al ejecutarse, y no al teclearse.
+fn two() -> &'static str {
+    by("$((1+1))", "$((1+1))", "(math 1+1)")
+}
+fn here(home: &Home) -> String {
+    home.0.to_str().unwrap().into()
+}
+fn pause(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms))
+}
+/// En el panel solo se lanza con el prompt vacío.
+#[test]
+fn tarea_en_el_panel() {
+    let home = Home::new("");
+    let sh = start(&home);
+    assert!(sh.s.run_here(&format!("echo uno{}", two()), true));
+    sh.text("\nuno2");
+    assert!(sh.s.used());
+    sh.ready();
+    assert!(sh.s.run_here(&format!("echo dos{} ", two()), false));
+    sh.text(&format!("echo dos{}", two()));
+    pause(200);
+    assert!(!sh.screen().contains("\ndos2"));
+    // Ya hay algo escrito.
+    assert!(!sh.s.run_here("echo tres", true));
+    sh.write("\r");
+    sh.text("\ndos2");
+    sh.ready();
+    sh.write("sleep 30\r");
+    sh.wait("en marcha", |t| t.cards().next_back().is_some_and(|c| c.state == CardState::Running));
+    assert!(!sh.s.run_here("echo cuatro", true));
+    sh.key(Key::Char('c'), CTRL);
+    pause(200);
+    assert!(!sh.screen().contains("tres") && !sh.screen().contains("cuatro"));
+}
+/// En una pestaña nueva espera al prompt, aunque el shell tarde o pregunte algo.
+#[test]
+fn tarea_en_pestana_nueva() {
+    let ask = by("read -k1 'x?SEGURO '", "read -n1 -p 'SEGURO ' x", "read -n1 -P 'SEGURO ' x");
+    let home = Home::new(&format!("sleep 0.5\n{ask}\necho \"dijo=$x.\""));
+    let sh = open(&home, true, &[]);
+    sh.s.run_when_ready(format!("echo listo{}", two()), true, &here(&home));
+    sh.text("SEGURO");
+    pause(1500);
+    assert!(!sh.screen().contains("echo"), "{}", sh.screen());
+    sh.write("s");
+    sh.text("dijo=s.");
+    sh.text("\nlisto2");
+    pause(300);
+    assert_eq!(sh.screen().matches("\nlisto2").count(), 1);
+    assert!(sh.s.used());
+}
+#[test]
+fn tarea_con_parametros_en_pestana_nueva() {
+    let home = Home::new("");
+    let sh = open(&home, true, &[]);
+    sh.s.run_when_ready("echo falta ".into(), false, &here(&home));
+    sh.text("$ echo falta");
+    pause(300);
+    assert!(!sh.screen().contains("\nfalta") && !sh.s.used());
+}
+/// Si el usuario ejecuta algo antes, la tarea no aparece después.
+#[test]
+fn tarea_adelantada_por_el_usuario() {
+    let home = Home::new("sleep 1");
+    let sh = open(&home, true, &[]);
+    sh.write(&format!("echo mio{}\r", two()));
+    sh.s.run_when_ready("echo tarea".into(), true, &here(&home));
+    sh.text("\nmio2");
+    pause(800);
+    assert!(!sh.screen().contains("tarea"), "{}", sh.screen());
+}
+/// Si el shell avisa de que edita una línea (pegado delimitado); el bash de macOS no lo hace, y en fish no basta.
+#[test]
+fn tarea_sin_tarjetas() {
+    if is_fish() {
+        return;
+    }
+    // Un arranque que escribe algo y calla mientras trabaja en el propio shell.
+    let slow = by("echo hola; x=$(sleep 1.5)", "echo hola; x=$(sleep 1.5)", "echo hola; set x (sleep 1.5)");
+    let home = Home::new(slow);
+    let sh = open(&home, false, &[]);
+    sh.s.run_when_ready(format!("echo listo{}", two()), true, &here(&home));
+    sh.text("\nlisto2");
+    assert_eq!(sh.screen().matches("echo listo").count(), 1, "{}", sh.screen());
+}
+/// Una pregunta de una tecla se quedaría con la primera letra.
+#[test]
+fn tarea_no_contesta_a_preguntas() {
+    let ask = by("read -k1 'x?SEGURO '", "read -n1 -p 'SEGURO ' x", "read -n1 -P 'SEGURO ' x");
+    let home = Home::new(&format!("{ask}\necho \"dijo=$x.\""));
+    // Con tarjetas tampoco.
+    for cards in [false, true] {
+        let sh = open(&home, cards, &[]);
+        sh.s.run_when_ready("yarn run dev".into(), true, &here(&home));
+        sh.text("SEGURO");
+        pause(1600);
+        assert!(!sh.screen().contains("dijo=") && !sh.screen().contains("yarn"), "{cards} {}", sh.screen());
+    }
+}
+/// Los comandos llevan rutas desde su carpeta: si el arranque va a otra, se vuelve a ella.
+#[test]
+fn tarea_si_el_arranque_cambia_de_carpeta() {
+    let home = Home::new("cd /usr/lib");
+    std::fs::create_dir(home.0.join("it's mío")).unwrap();
+    let dir = format!("{}/it's mío", here(&home));
+    for cards in [true, false] {
+        if !cards && is_fish() {
+            continue;
+        }
+        let sh = open(&home, cards, &[]);
+        sh.s.run_when_ready("echo en=$PWD".into(), true, &dir);
+        sh.wait("en su carpeta", |t| t.screen_text().replace('\n', "").contains(&format!("en={dir}")));
+    }
+}
+/// Lo que el usuario escribió en el prompt cancela la tarea, aunque luego lo borre.
+#[test]
+fn tarea_olvidada_al_escribir() {
+    let home = Home::new("sleep 0.5");
+    let sh = open(&home, true, &[]);
+    sh.write("ls -la");
+    sh.s.run_when_ready("echo tarea".into(), true, &here(&home));
+    sh.text("$ ls -la");
+    pause(300);
+    sh.key(Key::Char('u'), CTRL);
+    pause(600);
+    assert!(!sh.screen().contains("tarea"), "{}", sh.screen());
+}

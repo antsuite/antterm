@@ -22,7 +22,7 @@ public final class Session {
         public init() {}
     }
 
-    private let ptr: OpaquePointer
+    let ptr: OpaquePointer
     private let terminal: Terminal
     public let pid: pid_t
 

@@ -55,11 +55,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     var current: TerminalWindowController? {
-        (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? TerminalWindowController ?? (historyIsKey ? history?.target : nil) ?? windows.last
+        (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? TerminalWindowController ?? (isKey(history) ? history?.target : isKey(tasks) ? tasks?.target : nil) ?? windows.last
     }
     /// La ventana con el teclado; las pruebas, que corren detrás de otras apps, la fijan.
     weak var testKeyWindow: NSWindow?
-    private var historyIsKey: Bool { history?.window.map { (testKeyWindow ?? NSApp.keyWindow) === $0 } ?? false }
+    private func isKey(_ c: NSWindowController?) -> Bool { c?.window.map { (testKeyWindow ?? NSApp.keyWindow) === $0 } ?? false }
+    /// El histórico o las tareas, si tienen el teclado.
+    private var front: NSWindowController? { [history, tasks].first { isKey($0) } ?? nil }
     /// Lo que no actúa sobre un terminal concreto.
     private static let general: Set = ["new_window", "new_tab", "reopen_tab", "reopen_session", "show_history", "quit", "open_config", "reload_config"]
 
@@ -132,6 +134,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if history == nil { history = HistoryWindowController(recorder: recorder) }
         history!.show(over: c)
     }
+
+    // MARK: Tareas del proyecto
+
+    private(set) var tasks: TasksWindowController?
+    /// Las lanzadas desde que se abrió la app, la última delante.
+    private(set) var recentTasks: [String] = []
+    private func showTasks(from c: TerminalWindowController?) {
+        guard let c, let v = c.current.active, let dir = v.session.workingDirectory else { NSSound.beep(); return }
+        if tasks == nil { tasks = TasksWindowController() }
+        tasks!.show(over: c, pane: v, directory: dir)
+    }
+    /// En el panel si su prompt está vacío y sigue en esa carpeta; si no, en una pestaña nueva.
+    func launch(_ t: ProjectTask, in directory: String, pane: TerminalView?, over window: TerminalWindowController?, newTab: Bool) {
+        let tab = tabs.first { t in t.panes.contains { $0 === pane } }
+        if !newTab, let pane, let tab, let c = tab.owner, pane.session.workingDirectory == directory, pane.launch(t) {
+            c.window?.makeKeyAndOrderFront(nil); c.select(tab); tab.focus(pane)
+        } else {
+            guard let c = tab?.owner ?? window ?? windows.last, let n = makeTab(like: tab ?? c.current, in: directory) else { return }
+            n.inherit(tab ?? c.current)
+            c.insert(n); c.window?.makeKeyAndOrderFront(nil); n.focus(n.active)
+            n.active?.session.runWhenReady(t, in: directory)
+        }
+        recentTasks = Array(([t.id] + recentTasks.filter { $0 != t.id }).prefix(50))
+    }
+
     private var remaining: [HistoryEntry] { lastSession.compactMap { recorder.store?.reopenable($0) }.filter { e in !tabs.contains { $0.historyID == e.id } } }
     func offerSession() {
         let n = remaining.count
@@ -179,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "new_tab": if let c { newTab(in: c, from: t) } else { openWindow(from: nil) }
         case "reopen_tab": reopen(recorder.store?.lastGroup() ?? [], in: c)
         case "show_history": showHistory(from: c)
+        case "show_tasks": showTasks(from: c)
         case "reopen_session": reopen(remaining, in: c)
         case "quit": NSApp.terminate(nil)
         case "open_config": openConfig()
@@ -188,8 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         default: if let c, let t { c.perform(action, in: t) }
         }
     }
-    private func makeTab(like t: TerminalTab?) -> TerminalTab? {
-        do { return try TerminalTab(config: config, directory: t?.active?.session.workingDirectory, fontSize: t?.active?.currentFontSize) } catch {
+    private func makeTab(like t: TerminalTab?, in directory: String? = nil) -> TerminalTab? {
+        do { return try TerminalTab(config: config, directory: directory ?? t?.active?.session.workingDirectory, fontSize: t?.active?.currentFontSize) } catch {
             alert("No se pudo abrir el terminal", "\(error)"); return nil
         }
     }
@@ -274,9 +302,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             default: break
             }
         }
-        // Delante del histórico, los atajos no tocan el terminal que queda detrás.
-        if historyIsKey, !Self.general.contains(a), !Self.isBar(a) {
-            if a.hasPrefix("close_") { history?.close() } else { NSSound.beep() }
+        // Delante del histórico o de las tareas, los atajos no tocan el terminal que queda detrás.
+        if let front, !Self.general.contains(a), !Self.isBar(a) {
+            if a.hasPrefix("close_") || a == "show_tasks" && front === tasks { front.close() } else { NSSound.beep() }
             return
         }
         perform(a)
@@ -289,8 +317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if a == "reopen_session" { return !remaining.isEmpty }
         if Self.isBar(a) { i.state = ["tab_position:" + config.tabPosition, "tab_groups:" + config.tabGroups].contains(a) ? .on : .off; return true }
-        if a == "new_tab_group" || a == "ungroup_tab" { return !historyIsKey && config.tabGroups == "manual" && (a == "new_tab_group" ? current != nil : current?.current.group != nil) }
-        if historyIsKey { return Self.general.contains(a) || a.hasPrefix("close_") || ["copy_to_clipboard", "paste_from_clipboard", "select_all"].contains(a) }
+        if a == "new_tab_group" || a == "ungroup_tab" { return front == nil && config.tabGroups == "manual" && (a == "new_tab_group" ? current != nil : current?.current.group != nil) }
+        if let front { return Self.general.contains(a) || a.hasPrefix("close_") || a == "show_tasks" && front === tasks || ["copy_to_clipboard", "paste_from_clipboard", "select_all"].contains(a) }
         return current != nil || Self.general.contains(a)
     }
     private static func menu(_ title: String, _ items: [(String, String)?], _ c: Config) -> NSMenu {
@@ -316,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         app.addItem(.separator()); app.addItem(Self.item("Salir de antTerm", "quit", c))
         add(app)
         add(Self.menu("Archivo", [("Nueva ventana", "new_window"), ("Nueva pestaña", "new_tab"), nil,
-                                  ("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history"), nil, ("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), nil,
+                                  ("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history"), nil, ("Tareas del proyecto…", "show_tasks"), nil, ("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), nil,
                                   ("Cerrar panel", "close_surface"), ("Cerrar pestaña", "close_tab"), ("Cerrar ventana", "close_window")], c))
         let edit = Self.menu("Edición", [("Copiar", "copy_to_clipboard"), ("Pegar", "paste_from_clipboard"), ("Seleccionar todo", "select_all"), nil,
                                   ("Buscar…", "start_search"), ("Resultado siguiente", "navigate_search:next"), ("Resultado anterior", "navigate_search:previous"), nil,

@@ -165,7 +165,7 @@ impl Tab {
         self.active.borrow().clone()
     }
     /// Da el foco a un panel; las acciones siguientes ya se dirigen a él.
-    fn focus(&self, v: &TerminalView) {
+    pub fn focus(&self, v: &TerminalView) {
         self.active.replace(v.clone());
         v.grab_focus();
         self.panes().iter().for_each(|p| p.queue_draw());

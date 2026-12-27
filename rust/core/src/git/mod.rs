@@ -2,7 +2,7 @@
 pub mod command;
 pub mod graph;
 pub mod head;
-mod json;
+pub(crate) mod json;
 pub mod pr;
 pub mod repo;
 

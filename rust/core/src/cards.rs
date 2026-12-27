@@ -231,6 +231,10 @@ impl Terminal {
             self.cards.update_guard()
         }
     }
+    /// El shell se abrió con la integración, aunque aún no haya dicho nada.
+    pub(crate) fn has_cards(&self) -> bool {
+        self.cards.key.is_some() && self.cards.visible
+    }
     pub fn set_cards_visible(&mut self, on: bool) {
         if on != self.cards.visible {
             self.cards.visible = on;

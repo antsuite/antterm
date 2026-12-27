@@ -84,6 +84,7 @@ void ant_term_set_cards_visible(AntTerminal *t, bool on);
 AntBuf ant_term_card_header(const AntTerminal *t, uint32_t id, bool buttons);
 AntBuf ant_term_card_text(const AntTerminal *t, uint32_t id, uint8_t action);
 bool ant_term_can_repeat(const AntTerminal *t, uint32_t id);
+bool ant_term_prompt_is_empty(const AntTerminal *t);
 bool ant_term_cards_active(const AntTerminal *t);
 int64_t ant_term_step_card(const AntTerminal *t, int64_t from, ptrdiff_t delta); // -1: ninguna
 void ant_term_reveal_card(AntTerminal *t, uint32_t id);
@@ -173,6 +174,12 @@ typedef struct { uint32_t fill, text, detail; } AntTabLook;
 AntTabLook ant_tab_look(uint32_t background, int64_t color, bool selected); // color negativo: sin color
 AntBuf ant_place(const uint8_t *_Nullable dir, size_t n);
 AntBuf ant_font_weight(const uint8_t *_Nullable p, size_t n);
+
+// Tareas del proyecto (rust/ffi/src/tasks.rs)
+AntBuf ant_tasks_find(const uint8_t *_Nullable dir, size_t n);
+AntBuf ant_tasks_matching(const uint8_t *_Nullable p, size_t n);
+bool ant_session_run_here(const AntSession *s, const uint8_t *_Nullable command, size_t n, bool run);
+void ant_session_run_when_ready(const AntSession *s, const uint8_t *_Nullable command, size_t n, bool run, const uint8_t *_Nullable directory, size_t m);
 
 // Avisos (rust/ffi/src/notify.rs)
 AntBuf ant_notice_finished(const uint8_t *_Nullable p, size_t n);

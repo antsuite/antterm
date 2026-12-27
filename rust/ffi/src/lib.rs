@@ -6,6 +6,7 @@ mod groups;
 mod history;
 mod notify;
 mod places;
+mod tasks;
 mod wire;
 
 use antterm_core::cell::Cell;
@@ -400,6 +401,10 @@ pub extern "C" fn ant_term_card_text(t: &Terminal, id: u32, action: u8) -> AntBu
 #[no_mangle]
 pub extern "C" fn ant_term_can_repeat(t: &Terminal, id: u32) -> bool {
     t.can_repeat(id)
+}
+#[no_mangle]
+pub extern "C" fn ant_term_prompt_is_empty(t: &Terminal) -> bool {
+    t.prompt_is_empty()
 }
 #[no_mangle]
 pub extern "C" fn ant_term_cards_active(t: &Terminal) -> bool {

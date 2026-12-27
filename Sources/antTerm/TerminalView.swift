@@ -324,6 +324,12 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         selectedCard = nil
         session.write(bytes); scheduleFrame()
     }
+    /// Lanza la tarea si el prompt está vacío.
+    func launch(_ t: ProjectTask) -> Bool {
+        guard !hasExited, session.runHere(t) else { return false }
+        selectedCard = nil; scheduleFrame()
+        return true
+    }
     @objc private func cardMenuAction(_ i: NSMenuItem) {
         if let id = i.representedObject as? UInt32, let a = CardAction(rawValue: UInt8(i.tag)) { perform(a, on: id) }
     }

@@ -365,6 +365,15 @@ impl TerminalView {
         self.session().write(bytes);
         self.queue_draw()
     }
+    /// Lanza la tarea si el prompt está vacío.
+    pub fn launch(&self, t: &antterm_core::tasks::Task) -> bool {
+        if self.imp().exited.get() || !self.session().run_here(&t.text(), !t.needs_args) {
+            return false;
+        }
+        self.deselect();
+        self.queue_draw();
+        true
+    }
     /// Acciones del menú contextual en un punto: título, nombre de la acción y, si no se puede, por qué.
     pub(super) fn card_items(&self, p: (f64, f64)) -> Vec<(&'static str, &'static str, Option<&'static str>)> {
         use CardAction::*;

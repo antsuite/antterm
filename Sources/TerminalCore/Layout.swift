@@ -108,6 +108,8 @@ extension Terminal {
     /// Texto que copia o escribe una acción; nil si no hay nada.
     public func cardText(_ id: UInt32, _ action: CardAction) -> String? { string(ant_term_card_text(ptr, id, action.rawValue)) }
     public func canRepeat(_ id: UInt32) -> Bool { ant_term_can_repeat(ptr, id) }
+    /// El shell espera una orden y no hay nada escrito.
+    public var promptIsEmpty: Bool { ant_term_prompt_is_empty(ptr) }
     /// Tarjeta a `delta` puestos; nil está detrás de la última.
     public func stepCard(from: UInt32?, by delta: Int) -> UInt32? {
         let id = ant_term_step_card(ptr, from.map(Int64.init) ?? -1, delta)
