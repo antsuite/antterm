@@ -473,6 +473,7 @@ pub fn main_menu(c: &Config) -> gio::Menu {
     let m = menu(c, &[
         &[("Nueva ventana", "new_window"), ("Nueva pestaña", "new_tab")],
         &[("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history")],
+        &[("Tareas del proyecto…", "show_tasks")],
         &[("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), ("Ampliar panel", "toggle_split_zoom"), ("Igualar paneles", "equalize_splits")],
         &[("Buscar…", "start_search"), ("Error siguiente", "next_error"), ("Error anterior", "previous_error"), ("Panel Git", "toggle_git_panel"), ("Limpiar", "clear_screen"), ("Pantalla completa", "toggle_fullscreen")],
         &[("Aumentar texto", "increase_font_size"), ("Reducir texto", "decrease_font_size"), ("Tamaño original", "reset_font_size")],

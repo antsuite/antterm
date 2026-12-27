@@ -16,6 +16,7 @@ mod files;
 mod history;
 mod notify;
 mod tabs;
+mod tasks;
 
 struct Test {
     app: Rc<App>,
@@ -106,6 +107,7 @@ pub fn start(app: Rc<App>, dir: String) {
         tabs::groups(&t).await;
         history::history(&t).await;
         notify::notify(&t).await;
+        tasks::tasks(&t).await;
         println!("{} correctas, {} con fallo", t.ok.get(), t.bad.get());
         let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("antterm-prueba-{}", std::process::id())));
         let _ = std::fs::remove_dir_all(home());

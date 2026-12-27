@@ -726,6 +726,7 @@ final class SmokeTest {
 
         historySteps()
         noticeSteps()
+        taskSteps()
 
         // Salir: los shells terminan después de guardar, y eso no olvida las fijadas.
         win.rename(ctl, "queda"); win.setPinned(ctl, true); let last = ctl.active!.session.pid
@@ -919,6 +920,86 @@ final class SmokeTest {
         check("sin tocar las abiertas", store.get(ctl.historyID!) != nil)
         h.window?.close(); win.window?.makeKeyAndOrderFront(nil); win.remove(ctl); app.recorder.clear(); pump(0.2)
     }
+
+    // MARK: Tareas del proyecto
+
+    private func taskSteps() {
+        let fm = FileManager.default, base = app.config, root = home + "/obra"
+        func put(_ name: String, _ text: String) {
+            let p = root + "/" + name
+            try! fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try! text.write(toFile: p, atomically: true, encoding: .utf8)
+        }
+        put("Makefile", "saluda: ## Dice hola\n\t@echo hola-de-$(notdir $(CURDIR))\nespera:\n\t@sleep 30\n")
+        put("justfile", "publica destino:\n    x\n"); put("web/Makefile", "web:\n\t@echo soy-$(notdir $(CURDIR))\n"); put("vacia/x", "")
+        app.reload(Config.parse("confirm-close-surface = false\ngit-panel = hidden\ncommand-cards = true"))
+        while win.tabs.count > 1 { win.remove(ctl) }
+        app.perform("new_tab"); let first = ctl, pane = view
+        func ready() -> Bool { view.session.withTerminal { $0.promptIsEmpty } }
+        wait("prompt con tarjetas") { ready() }
+        run("cd ~/obra; clear"); pump(0.4)
+        key("r", 15, .command)
+        let w = app.tasks!, m = w.model, panel = w.window!
+        func names() -> [String] { m.rows.map(\.name) }
+        func open() { app.testKeyWindow = nil; app.perform("show_tasks"); wait("lista") { !m.isLoading && !m.rows.isEmpty }; app.testKeyWindow = panel }
+        func press(_ chars: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags = []) {
+            let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                                     characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+            if mods.contains(.command), panel.performKeyEquivalent(with: e) || NSApp.mainMenu!.performKeyEquivalent(with: e) { return }
+            panel.sendEvent(e)
+        }
+        func shotOf(_ name: String) {
+            pump(0.4); let v = panel.contentView!
+            if let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: b); try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/\(name).png")) }
+        }
+        wait("⌘R las enseña") { panel.isVisible && names() == ["saluda", "espera", "publica", "web"] }
+        check("con su carpeta en el título", panel.title.hasPrefix("Tareas de ") && panel.title.hasSuffix("/obra"))
+        app.testKeyWindow = panel
+        check("la primera, elegida", m.current?.name == "saluda" && m.current?.detail == "Dice hola")
+        panel.appearance = NSAppearance(named: .darkAqua); shotOf("tareas-oscuro"); panel.appearance = NSAppearance(named: .aqua); shotOf("tareas-claro"); panel.appearance = nil
+        press("\u{F701}", 125); press("\u{F701}", 125); check("las flechas bajan", m.current?.name == "publica" && m.current?.text == "just publica ")
+        press("\u{F700}", 126); check("y suben", m.current?.name == "espera")
+        pump(0.2); (panel.firstResponder as? NSTextView)?.insertText("web", replacementRange: NSRange(location: NSNotFound, length: 0)); pump(0.2)
+        check("se escribe en el buscador", m.query == "web" && names() == ["web"] && m.current?.command == "make -C web web")
+        press("k", 40, .command); check("⌘K no llega al terminal", panel.isVisible)
+        press("\u{1b}", 53); check("Escape vacía el buscador", m.query.isEmpty && panel.isVisible)
+        m.query = "nada"; check("sin coincidencias", m.rows.isEmpty && m.current == nil); m.query = ""
+        press("\u{1b}", 53); check("y después cierra", !panel.isVisible)
+
+        // En el panel
+        open(); press("\r", 36); wait("Intro la ejecuta en el panel") { shows("\nhola-de-obra") }
+        check("sin abrir otra pestaña", win.tabs.count == 2 && view === pane && !panel.isVisible && win.window?.firstResponder === pane)
+        wait("prompt") { ready() }
+        open(); check("la última, delante", names() == ["saluda", "espera", "publica", "web"])
+        m.query = "web"; press("\r", 36); wait("la de otra carpeta") { shows("\nsoy-web") }; wait("prompt") { ready() }
+        check("sin cambiar de sitio", view.session.workingDirectory == resolved(root))
+        open(); check("y ahora delante la otra", names() == ["web", "saluda", "espera", "publica"])
+        m.query = "publica"; press("\r", 36); wait("con parámetros solo se escribe") { shows("just publica") }
+        pump(0.3); check("sin ejecutar", !ready() && !view.session.isBusy && win.tabs.count == 2)
+
+        // En otra pestaña
+        open(); m.query = "saluda"; press("\r", 36); wait("con algo escrito, en otra pestaña") { ctl !== first && shows("\nhola-de-obra") }
+        check("en la misma carpeta y con el teclado", win.tabs.count == 3 && view.session.workingDirectory == resolved(root) && win.window?.firstResponder === view)
+        check("lo que había escrito sigue igual", pane.session.withTerminal { $0.screenText.contains("just publica") && !$0.screenText.contains("just publica make") })
+        win.remove(ctl); win.select(first); key("u", 32, .control); wait("prompt") { ready() }
+        open(); m.query = "saluda"; press("\r", 36, .command); wait("⌘Intro, siempre en otra") { ctl !== first && shows("\nhola-de-obra") }
+        check("y no pone la pantalla completa", win.window?.styleMask.contains(.fullScreen) == false); win.remove(ctl); win.select(first)
+        open(); m.query = "espera"; press("\r", 36); wait("en marcha") { view.session.isBusy }
+        open(); m.query = "saluda"; press("\r", 36); wait("con un programa en marcha, en otra") { ctl !== first && shows("\nhola-de-obra") }
+        check("el programa sigue", pane.session.isBusy); win.remove(ctl); win.select(first); key("c", 8, .control); wait("prompt") { ready() }
+        // La carpeta cambia con la lista abierta
+        open(); m.query = "saluda"; run("cd /tmp"); wait("prompt") { ready() }; press("\r", 36)
+        wait("si el panel cambió de carpeta, en otra") { ctl !== first && shows("\nhola-de-obra") }; win.remove(ctl); win.select(first)
+
+        // Sin tareas, y una lectura que llega tarde
+        run("cd ~/obra/vacia/; clear"); pump(0.3); try? fm.removeItem(atPath: root + "/Makefile"); try? fm.removeItem(atPath: root + "/justfile")
+        app.testKeyWindow = nil; app.perform("show_tasks"); wait("sin tareas lo dice") { m.isEmpty && m.rows.isEmpty }; shotOf("tareas-vacio")
+        let own = m.find; m.find = { d in if d == "/lenta" { Thread.sleep(forTimeInterval: 0.5) }; return [ProjectTask.find(d).first].compactMap { $0 } }
+        m.load("/lenta"); m.load(root); wait("la nueva") { names() == ["web"] }; pump(0.7); check("la lenta se descarta", names() == ["web"]); m.find = own
+        app.testKeyWindow = panel; press("w", 13, .command); check("⌘W cierra las tareas y no el terminal", !panel.isVisible && win.tabs.count == 2)
+        app.testKeyWindow = nil; win.remove(ctl); app.reload(base); try? fm.removeItem(atPath: root)
+    }
+    private func resolved(_ p: String) -> String { realpath(p, nil).map { p in defer { free(p) }; return String(cString: p) } ?? p }
 
     // MARK: Avisos
 

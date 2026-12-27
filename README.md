@@ -152,6 +152,25 @@ Elegir la posición en el menú cambia solo esa línea de tu configuración. Si 
 keybind = cmd+shift+r=rename_tab
 ```
 
+### Tareas del proyecto
+
+⌘R (Ctrl+Mayús+R en Linux) enseña lo que se puede lanzar en la carpeta del panel, con un buscador. Intro o doble clic ejecuta la elegida; ⌘Intro (Ctrl+Intro), en otra pestaña. Delante van las últimas que lanzaste: ⌘R e Intro repite la última. Abajo se ve siempre el comando exacto.
+
+| Archivo | Tareas |
+|---|---|
+| `package.json` | Sus `scripts`, con npm, pnpm, yarn o bun según `packageManager` o el archivo de bloqueo |
+| `Makefile` | Objetivos, con el comentario de encima o `## texto` como descripción |
+| `justfile` | Recetas públicas |
+| `Taskfile.yml` | Tareas que no son internas |
+| `Cargo.toml`, `go.mod`, `Package.swift` | Compilar, probar y ejecutar |
+| `composer.json` | Sus `scripts` |
+
+- **Carpetas:** la del panel, las de encima hasta la raíz del repositorio y las que cuelgan directamente de ella. El shell no cambia de sitio: se usa la opción de cada herramienta, como `npm --prefix`.
+- **Dónde se ejecuta:** en el panel si su prompt está vacío. Si hay un programa en marcha o algo escrito, en una pestaña nueva; también si las [tarjetas](#tarjetas-de-comandos) están apagadas, porque sin ellas no se sabe. (Sin tarjetas, con fish o con un shell antiguo como el bash de macOS, la pestaña se abre pero la tarea no se escribe.)
+- **Con parámetros:** una receta de just que los necesita lleva «…» y se escribe sin ejecutar, para completarla.
+
+Abrir la lista solo lee archivos, no ejecuta nada del proyecto. Por eso no salen las tareas que un archivo incluye de otro.
+
 ### Avisos
 
 Cuando un comando que tardó 10 segundos o más acaba en una pestaña que no estás mirando, antTerm envía un aviso del sistema («✓ npm test», «Terminó · 2 min 14 s · web · ~/web») y deja una marca en la pestaña: ✓ si fue bien, ✗ si falló, ● si lo pidió un programa. Al pulsar el aviso se abre esa pestaña y ese panel. Al mirar la pestaña, la marca y el aviso se quitan.
@@ -189,6 +208,7 @@ Fetch, pull, push y la creación de PR solo ocurren si los pides. La única cons
 | Dividir a la derecha / abajo | ⌘D / ⌘⇧D |
 | Cerrar panel / pestaña / ventana | ⌘W / ⌘⌥W / ⌘⇧W |
 | Reabrir pestaña cerrada / histórico | ⌘⇧T / ⌘Y |
+| Tareas del proyecto | ⌘R |
 | Cambiar de pestaña | ⌃Tab, ⌃⇧Tab, ⌘1…⌘8, ⌘9 (última) |
 | Moverse entre paneles | ⌘⌥ flechas |
 | Redimensionar / igualar / ampliar panel | ⌘⌃ flechas / ⌘⌃0 / ⌘⇧↩ |
@@ -253,13 +273,13 @@ El panel Git ejecuta el `git` instalado en una cola aparte, sin pasar por un she
 Tools/test.sh
 ```
 
-Primero pasa las 280 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 95 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 299 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 95 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 530 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos) y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 575 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Última medición de referencia (M3 Pro): `seq 1 400000` en 0,5 s. Preparar un fotograma de 100×60 con 10 tarjetas cuesta 0,026 ms de CPU con líneas cortas, como las de `seq`, y de 0,045 a 0,050 ms con líneas largas, como las de `ls -l`. No se ha comparado con Ghostty.
 
@@ -335,6 +355,7 @@ El nombre `antterm` debe figurar también en los argumentos de `outputs`. Con un
 | Dividir a la derecha / abajo | Ctrl+Mayús+O / Ctrl+Mayús+E |
 | Cerrar panel / salir | Ctrl+Mayús+W / Ctrl+Mayús+Q |
 | Reabrir pestaña cerrada / histórico | Ctrl+Mayús+Z / Ctrl+Mayús+H |
+| Tareas del proyecto | Ctrl+Mayús+R |
 | Cambiar de pestaña | Ctrl+Tab, Ctrl+Mayús+Tab, Alt+1…Alt+8, Alt+9 (última) |
 | Moverse entre paneles | Ctrl+Alt+flechas |
 | Redimensionar / igualar / ampliar panel | Ctrl+Alt+Mayús+flechas / Ctrl+Alt+0 / Ctrl+Mayús+Intro |
@@ -371,9 +392,9 @@ Tools/test-linux.sh
 
 Necesita Podman. La primera vez crea una imagen a partir de `rust:slim` con paquetes de Debian ([linux/Containerfile](linux/Containerfile)). Ejecuta tres grupos y guarda capturas en `build/pruebas-linux`:
 
-- **Motor:** 291 pruebas con bash, y después las de integración con el shell otra vez con zsh (31) y con fish (35). La de Neovim se omite si no está instalado, como en ese contenedor.
-- **App por dentro:** 651 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), divisiones y panel Git, con repositorios temporales y un `gh` simulado.
-- **Teclado y ratón:** 139 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
+- **Motor:** 310 pruebas con bash, y después las de integración con el shell otra vez con zsh (39) y con fish (43). La de Neovim se omite si no está instalado, como en ese contenedor.
+- **App por dentro:** 693 comprobaciones, a escala 1 y 1,25, de terminal y desplazamiento (con y sin tarjetas), tarjetas de comandos, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto, divisiones y panel Git, con repositorios temporales y un `gh` simulado.
+- **Teclado y ratón:** 148 comprobaciones con un teclado, un ratón, un trackpad y un método de entrada virtuales en un escritorio Wayland (sway) sin pantalla.
 
 Para construir el paquete Nix en un contenedor y pasar los dos últimos grupos con el resultado (capturas en `build/pruebas-nix`):
 

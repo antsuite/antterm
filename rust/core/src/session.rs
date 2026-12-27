@@ -1,5 +1,6 @@
 //! Un proceso en un PTY conectado a un `Terminal`. Lee y escribe en hilos propios.
 use crate::branches::Branches;
+use crate::cards::CardState;
 use crate::git::head;
 use crate::input::KeyInput;
 use crate::places::{self, FilePlace};
@@ -40,6 +41,9 @@ pub trait SessionHandler: Send + 'static {
     fn exit(&self, _code: i32) {}
 }
 
+/// Principio de un pegado delimitado.
+const PASTE: &[u8] = b"\x1b[200~";
+
 pub struct Session {
     terminal: Mutex<Terminal>,
     /// Hilos de interfaz esperando el cerrojo: el lector les cede el paso.
@@ -50,6 +54,9 @@ pub struct Session {
     reaped: Mutex<bool>,
     closed: AtomicBool,
     used: AtomicBool,
+    /// Veces que llegó salida y que escribió el usuario.
+    reads: AtomicUsize,
+    typed: AtomicUsize,
     writer: Mutex<Option<Sender<Vec<u8>>>>,
     /// Lo pendiente de escribir, hasta que `run` lanza el hilo que lo envía.
     pending: Mutex<Option<Receiver<Vec<u8>>>>,
@@ -190,7 +197,7 @@ impl Session {
         let (tx, rx) = channel::<Vec<u8>>();
         Ok(Arc::new(Session {
             terminal: Mutex::new(terminal), waiting: AtomicUsize::new(0), fd, pid, reaped: Mutex::new(false),
-            closed: AtomicBool::new(false), used: AtomicBool::new(false), writer: Mutex::new(Some(tx)),
+            closed: AtomicBool::new(false), used: AtomicBool::new(false), reads: AtomicUsize::new(0), typed: AtomicUsize::new(0), writer: Mutex::new(Some(tx)),
             pending: Mutex::new(Some(rx)),
         }))
     }
@@ -301,6 +308,7 @@ impl Session {
             if n == 0 {
                 return;
             }
+            self.reads.fetch_add(1, Ordering::Relaxed);
             // Reparto justo: la interfaz no espera indefinidamente durante una avalancha de salida.
             while self.waiting.load(Ordering::SeqCst) > 0 {
                 std::thread::yield_now()
@@ -348,6 +356,10 @@ impl Session {
         if bytes.contains(&b'\r') || bytes.starts_with(b"\x1b[13u") {
             self.used.store(true, Ordering::Relaxed)
         }
+        // Ni el foco ni el ratón son teclas.
+        if !bytes.starts_with(b"\x1b") || bytes.starts_with(PASTE) {
+            self.typed.fetch_add(1, Ordering::Relaxed);
+        }
         self.queue(bytes)
     }
     /// El usuario ejecutó algo.
@@ -382,6 +394,75 @@ impl Session {
     }
     pub fn paste(&self, text: &str) {
         self.write(self.with(|t| t.encode_paste(text)))
+    }
+
+    /// Escribe el comando si el prompt está vacío, y lo ejecuta con `run`. Devuelve si lo hizo.
+    pub fn run_here(&self, command: &str, run: bool) -> bool {
+        self.run_if(command, run, |t| t.prompt_is_empty())
+    }
+    /// Se comprueba y se prepara con el mismo cerrojo: el programa puede cambiar de modo entre medias.
+    fn run_if(&self, command: &str, run: bool, ready: impl FnOnce(&Terminal) -> bool) -> bool {
+        if self.closed.load(Ordering::SeqCst) {
+            return false;
+        }
+        let bytes = self.with(|t| {
+            ready(t).then(|| {
+                t.scroll_to_bottom();
+                t.selection = None;
+                t.encode_paste(command)
+            })
+        });
+        let Some(mut b) = bytes else { return false };
+        if run {
+            b.push(b'\r')
+        }
+        self.write(b);
+        true
+    }
+    /// Lo mismo en un shell recién abierto, cuando enseñe su prompt, y desde `directory` aunque el arranque vaya a otra. No
+    /// contesta a lo que pregunte al arrancar; si el usuario ejecuta o escribe algo antes en el prompt, se olvida.
+    pub fn run_when_ready(self: &Arc<Self>, command: String, run: bool, directory: &str) {
+        let (me, start) = (Arc::downgrade(self), Instant::now());
+        let away = format!("cd {} && {command}", crate::tasks::quote(directory));
+        let directory = directory.to_string();
+        let _ = std::thread::Builder::new().name("pty-tarea".into()).spawn(move || {
+            let (mut reads, mut quiet) = (0, Instant::now());
+            while start.elapsed() < Duration::from_secs(60) {
+                std::thread::sleep(Duration::from_millis(30));
+                let Some(s) = me.upgrade().filter(|s| !s.closed.load(Ordering::SeqCst)) else { return };
+                let now = s.reads.load(Ordering::Relaxed);
+                if now != reads {
+                    (reads, quiet) = (now, Instant::now())
+                }
+                let quiet = quiet.elapsed().as_millis();
+                let untouched = s.typed.load(Ordering::Relaxed) == 0;
+                let (cards, ran, waiting, empty, edits) = s.with(|t| {
+                    let last = t.cards().next_back();
+                    let waiting = last.is_some_and(|c| c.state == CardState::Writing && c.input.is_some());
+                    let ran = t.cards().any(|c| c.command.is_some() || c.state == CardState::Running);
+                    (t.has_cards(), ran, waiting, t.prompt_is_empty(), t.modes().bracketed_paste)
+                });
+                // Con tarjetas, lo tecleado sin prompt pudo ser la respuesta a una pregunta.
+                if ran || !untouched && (!cards || waiting && !empty) {
+                    return;
+                }
+                if !s.shell_reads() {
+                    continue;
+                }
+                let command = if s.working_directory().is_some_and(|d| d == directory) { &command } else { &away };
+                let done = if cards {
+                    // Lo tecleado antes puede tardar en aparecer. Con algo raro detrás del prompt, sin ejecutar.
+                    (untouched || quiet >= 300) && s.run_here(command, run) || waiting && untouched && quiet >= 1000 && s.run_if(command, false, |_| true)
+                } else {
+                    // Sin este aviso no se distingue un prompt de una pregunta, y el `read` de fish también lo envía.
+                    let fish = process_name(s.pid).is_none_or(|n| n.trim_start_matches('-') == "fish");
+                    edits && !fish && quiet >= 300 && s.run_if(command, run, |t| t.modes().bracketed_paste)
+                };
+                if done {
+                    return;
+                }
+            }
+        });
     }
 
     pub fn resize(&self, cols: usize, rows: usize, cell: (usize, usize)) {

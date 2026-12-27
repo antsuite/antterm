@@ -9,4 +9,5 @@ mod pty;
 mod shell;
 mod snapshot;
 mod tabs;
+mod tasks;
 mod terminal;

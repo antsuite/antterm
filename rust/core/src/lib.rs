@@ -19,6 +19,7 @@ pub mod shell;
 pub mod snapshot;
 pub mod split;
 pub mod tabs;
+pub mod tasks;
 pub mod terminal;
 mod unicode_tables;
 
