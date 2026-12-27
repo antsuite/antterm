@@ -218,6 +218,9 @@ fn the_editor_runs_without_a_shell() {
     let good = script("anota", &format!("printf '%s\\n' \"$@\" > '{}'", d.path("salida")));
     assert_eq!(open(&format!("{good} {{file}} {{line}}"), "/x/a b;touch y", Some(3), None), Ok(None));
     assert_eq!(fs::read_to_string(d.0.join("salida")).unwrap(), "/x/a b;touch y\n3\n");
+    let env = script("entorno", &format!("env > '{}'", d.path("variables")));
+    assert_eq!(open(&format!("{env} {{file}}"), "/x", None, None), Ok(None));
+    assert!(!fs::read_to_string(d.0.join("variables")).unwrap().contains("ANTTERM_LANGUAGE"));
     let bad = script("falla", "exit 3");
     assert!(open(&format!("{bad} {{file}}"), "/x", None, None).is_err_and(|e| e.contains("falla")));
     let vim = script("vim", "");

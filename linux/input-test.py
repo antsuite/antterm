@@ -4,6 +4,7 @@ import os, re, socket, struct, subprocess as sp, sys, threading, time
 binary, out = sys.argv[1:3]
 os.makedirs(out, exist_ok=True)
 os.chdir(os.environ["HOME"])
+os.environ["ANTTERM_LANGUAGE"] = os.environ.get("ANTTERM_LANGUAGE") or "es"  # pulsa en sitios que dependen del ancho de los menús
 W = os.environ["HOME"]
 open(".bash_profile", "w").write("PS1='$ '; echo si > listo\n")
 # Primero, la vista clásica; las tarjetas tienen su parte al final.

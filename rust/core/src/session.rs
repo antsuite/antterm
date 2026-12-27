@@ -1,4 +1,5 @@
 //! Un proceso en un PTY conectado a un `Terminal`. Lee y escribe en hilos propios.
+use crate::t;
 use crate::branches::Branches;
 use crate::cards::CardState;
 use crate::git::head;
@@ -93,6 +94,7 @@ pub fn child_environment() -> HashMap<String, String> {
         "TERM_SESSION_ID", "COLUMNS", "LINES", "TERMCAP", "ITERM_SESSION_ID", "TERMINFO", "SHLVL", "NO_COLOR", "__CFBundleIdentifier",
         "GHOSTTY_RESOURCES_DIR", "GHOSTTY_BIN_DIR", "GHOSTTY_SHELL_FEATURES", "VTE_VERSION", "WINDOWID", "KITTY_WINDOW_ID",
         "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "ANTTERM_KEY", "ANTTERM_ENV", "ANTTERM_ZDOTDIR",
+        "ANTTERM_LANGUAGE",
     ] {
         env.remove(k);
     }
@@ -112,8 +114,8 @@ fn winsize(rows: usize, cols: usize, cell: (usize, usize)) -> libc::winsize {
     libc::winsize { ws_row: c(rows), ws_col: c(cols), ws_xpixel: c(cols * cell.0), ws_ypixel: c(rows * cell.1) }
 }
 
-/// Crea el PTY y ejecuta el programa. Entre `fork` y `execve` solo hay llamadas async-signal-safe.
-fn spawn(path: &CStr, argv: &[CString], env: &[CString], dir: &CStr, ws: libc::winsize) -> io::Result<(libc::pid_t, OwnedFd)> {
+/// Crea el PTY y ejecuta el programa; si no puede, el hijo escribe `failure`, que llega hecho. Entre `fork` y `execve` solo hay llamadas async-signal-safe.
+fn spawn(path: &CStr, argv: &[CString], env: &[CString], dir: &CStr, ws: libc::winsize, failure: &[u8]) -> io::Result<(libc::pid_t, OwnedFd)> {
     let ptrs = |v: &[CString]| v.iter().map(|s| s.as_ptr()).chain([std::ptr::null()]).collect::<Vec<_>>();
     let (argv, envp) = (ptrs(argv), ptrs(env));
     let maxfd = unsafe { libc::sysconf(libc::_SC_OPEN_MAX) }.clamp(256, 4096) as i32;
@@ -141,8 +143,7 @@ fn spawn(path: &CStr, argv: &[CString], env: &[CString], dir: &CStr, ws: libc::w
             }
             libc::chdir(dir.as_ptr());
             libc::execve(path.as_ptr(), argv.as_ptr(), envp.as_ptr());
-            let msg = b"antTerm: no se pudo ejecutar el shell\r\n";
-            libc::write(2, msg.as_ptr().cast(), msg.len());
+            libc::write(2, failure.as_ptr().cast(), failure.len());
             libc::_exit(127);
         }
         libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
@@ -192,7 +193,8 @@ impl Session {
         let argv = args.into_iter().map(c).collect::<io::Result<Vec<_>>>()?;
         let envp = env.into_iter().map(|(k, v)| c(format!("{k}={v}"))).collect::<io::Result<Vec<_>>>()?;
         let ws = winsize(o.rows, o.cols, terminal.cell_pixels);
-        let (pid, fd) = spawn(&c(path)?, &argv, &envp, &c(o.directory.unwrap_or_else(home))?, ws)?;
+        let failure = format!("{}\r\n", t!("shell.failed"));
+        let (pid, fd) = spawn(&c(path)?, &argv, &envp, &c(o.directory.unwrap_or_else(home))?, ws, failure.as_bytes())?;
 
         let (tx, rx) = channel::<Vec<u8>>();
         Ok(Arc::new(Session {

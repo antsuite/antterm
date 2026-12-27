@@ -13,4 +13,5 @@ if [[ "$(xcode-select -p)" == *CommandLineTools* && -d $FW/Testing.framework ]];
   FLAGS+=(-Xswiftc -F -Xswiftc $FW -Xlinker -F -Xlinker $FW
           -Xlinker -rpath -Xlinker $FW -Xlinker -rpath -Xlinker $LIB)
 fi
-limit "${ANT_TIMEOUT:-300}" swift test "${FLAGS[@]}" --scratch-path .build/tests "$@"
+# Las pruebas comparan textos en español.
+ANTTERM_LANGUAGE=es limit "${ANT_TIMEOUT:-300}" swift test "${FLAGS[@]}" --scratch-path .build/tests "$@"

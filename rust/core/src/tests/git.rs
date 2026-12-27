@@ -424,3 +424,18 @@ fn worktrees_share_their_repository() {
     assert_eq!(place(work), Some(Place { root, branch: None }));
     assert_eq!(place(&b.dir), None);
 }
+#[test]
+fn messages_follow_the_language() {
+    let slow = CommandResult { timed_out: true, ..Default::default() };
+    let silent = CommandResult::failure(3, "");
+    assert_eq!(slow.message(), "La operación tardó demasiado y se canceló.");
+    crate::lang::with(crate::lang::Lang::En, || {
+        assert_eq!([slow.message(), silent.message()], ["The operation took too long and was canceled.", "The command exited with code 3."]);
+    })
+}
+#[test]
+fn programs_do_not_see_the_language_override() {
+    // Tools/env.sh y linux/test.sh definen la variable.
+    let r = crate::git::command::run("/usr/bin/env", &[] as &[&str], "/", &[], None, 5.0);
+    assert!(r.ok() && r.text().contains("PATH=") && !r.text().contains("ANTTERM_LANGUAGE"));
+}

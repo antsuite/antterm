@@ -1,3 +1,4 @@
+use crate::t;
 use super::command::{find, run, CommandResult};
 use super::json::Json;
 use super::repo::Repository;
@@ -103,7 +104,7 @@ pub fn set_gh_path(p: Option<String>) -> Option<String> {
     std::mem::replace(&mut *slot().lock().unwrap(), p)
 }
 fn gh(r: &Repository, args: &[&str], input: Option<&str>, timeout: f64) -> CommandResult {
-    let Some(path) = gh_path() else { return CommandResult::failure(127, "No se encontró gh") };
+    let Some(path) = gh_path() else { return CommandResult::failure(127, t!("git.gh_not_found")) };
     let mut env: Vec<(String, String)> =
         ["GH_PROMPT_DISABLED", "NO_COLOR", "GH_NO_UPDATE_NOTIFIER"].map(|k| (k.into(), "1".into())).into();
     env.extend(r.environment.iter().cloned());

@@ -12,10 +12,10 @@ engine() {
   # SwiftPM no vigila la biblioteca: si cambió, se quitan los ejecutables para que los enlace de nuevo.
   if ! cmp -s "$lib" "$mark"; then rm -rf .build/release/antTerm .build/tests/debug/antTermPackageTests.xctest; cp "$lib" "$mark"; fi
 }
-# Pruebas propias del motor. Se copian aparte porque su espacio de trabajo incluye la interfaz GTK, que aquí no se descarga.
+# Pruebas propias del motor; con argumentos, solo las que lleven ese texto en el nombre. Se copian aparte porque su espacio de trabajo incluye la interfaz GTK, que aquí no se descarga.
 engine_tests() {
   local cargo dir=.build/motor
   cargo=$(command -v cargo || echo "$HOME/.cargo/bin/cargo")
   rm -rf "$dir"; mkdir -p "$dir"; cp -R rust/core "$dir/"; sed 's/, "linux"//' rust/Cargo.toml > "$dir/Cargo.toml"
-  CARGO_TARGET_DIR=$PWD/.build/rust limit 200 "$cargo" test --offline --quiet --manifest-path "$dir/Cargo.toml"
+  CARGO_TARGET_DIR=$PWD/.build/rust ANT_ROOT=$PWD ANTTERM_LANGUAGE=es limit 200 "$cargo" test --offline --quiet --manifest-path "$dir/Cargo.toml" "$@"
 }

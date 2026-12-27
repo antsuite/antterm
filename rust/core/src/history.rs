@@ -1,4 +1,5 @@
 //! Histórico de pestañas en disco, sin interfaz. Cada pestaña tiene su carpeta, con `info` y un `.ansi` por panel.
+use crate::t;
 use crate::session::home;
 use crate::snapshot::plain;
 use crate::split::Axis;
@@ -152,7 +153,7 @@ pub struct Store {
 }
 impl Store {
     pub fn open(dir: &Path) -> Result<Store, String> {
-        let failed = |e: io::Error| format!("No se pudo usar {}: {e}", dir.display());
+        let failed = |e: io::Error| t!("history.use_failed", path = dir.display(), error = e);
         fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(failed)?;
         let run = Self::fresh_id();
         let lock = OpenOptions::new().write(true).create_new(true).mode(0o600).open(dir.join(format!("run-{run}"))).map_err(failed)?;
@@ -174,8 +175,8 @@ impl Store {
 
     /// Guarda una pestaña. Un texto `None` es un panel sin cambios desde la última vez.
     pub fn save(&self, e: &Entry, texts: &[Option<String>]) -> Result<(), String> {
-        let d = self.folder(&e.id).ok_or("Identificador no válido")?;
-        fs::DirBuilder::new().recursive(true).mode(0o700).create(&d).map_err(|e| format!("No se pudo crear {}: {e}", d.display()))?;
+        let d = self.folder(&e.id).ok_or(t!("history.bad_id"))?;
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(&d).map_err(|e| t!("history.create_failed", path = d.display(), error = e))?;
         for (i, t) in texts.iter().enumerate().filter_map(|(i, t)| Some((i, t.as_ref()?))) {
             replace(&d.join(format!("{i}.ansi")), t.as_bytes(), 0o600)?
         }
@@ -283,8 +284,8 @@ impl Store {
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        let d = self.folder(id).ok_or("Identificador no válido")?;
-        let failed = |e: io::Error| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(format!("No se pudo borrar {}: {e}", d.display())) };
+        let d = self.folder(id).ok_or(t!("history.bad_id"))?;
+        let failed = |e: io::Error| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(t!("history.delete_failed", path = d.display(), error = e)) };
         // Solo lo que escribe antTerm; con algo ajeno dentro, la carpeta se queda.
         for f in fs::read_dir(&d).into_iter().flatten().flatten() {
             let name = f.file_name();
@@ -366,8 +367,18 @@ fn local(t: i64) -> libc::tm {
         out
     }
 }
-const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const WEEK: [&str; 7] = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+fn month(t: &libc::tm) -> &'static str {
+    [
+        t!("date.jan"), t!("date.feb"), t!("date.mar"), t!("date.apr"), t!("date.may"), t!("date.jun"),
+        t!("date.jul"), t!("date.aug"), t!("date.sep"), t!("date.oct"), t!("date.nov"), t!("date.dec"),
+    ][t.tm_mon as usize % 12]
+}
+fn weekday(t: &libc::tm) -> &'static str {
+    [
+        t!("date.sunday"), t!("date.monday"), t!("date.tuesday"), t!("date.wednesday"),
+        t!("date.thursday"), t!("date.friday"), t!("date.saturday"),
+    ][t.tm_wday as usize % 7]
+}
 fn day(t: &libc::tm) -> (i32, i32) {
     (t.tm_year, t.tm_yday)
 }
@@ -377,12 +388,13 @@ pub fn day_label(t: i64, now: i64) -> String {
     // Desde el mediodía, restar un día no se equivoca con los cambios de hora.
     let noon = now + (12 - today.tm_hour as i64) * 3600;
     if day(&d) == day(&today) {
-        "Hoy".into()
+        t!("date.today").into()
     } else if day(&d) == day(&local(noon - DAY)) {
-        "Ayer".into()
+        t!("date.yesterday").into()
+    } else if d.tm_year == today.tm_year {
+        t!("date.day", weekday = weekday(&d), day = d.tm_mday, month = month(&d))
     } else {
-        let year = if d.tm_year == today.tm_year { String::new() } else { format!(" {}", d.tm_year + 1900) };
-        format!("{} {} {}{year}", WEEK[d.tm_wday as usize % 7], d.tm_mday, MONTHS[d.tm_mon as usize % 12])
+        t!("date.day_year", weekday = weekday(&d), day = d.tm_mday, month = month(&d), year = d.tm_year + 1900)
     }
 }
 pub fn time_label(t: i64) -> String {
@@ -392,7 +404,7 @@ pub fn time_label(t: i64) -> String {
 /// La línea que separa lo anterior de lo nuevo.
 pub fn note(t: i64) -> String {
     let d = local(t);
-    format!("Sesión anterior · {} {} {}, {}", d.tm_mday, MONTHS[d.tm_mon as usize % 12], d.tm_year + 1900, time_label(t))
+    t!("date.note", day = d.tm_mday, month = month(&d), year = d.tm_year + 1900, time = time_label(t))
 }
 pub fn unix_now() -> i64 {
     now().as_secs() as i64

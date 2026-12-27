@@ -134,3 +134,13 @@ fn a_shell_that_fell_back_has_not_moved() {
     assert!(!moved(std::env::current_dir().unwrap().to_str().unwrap(), None));
     assert!(moved(dir, None) && moved(dir, Some("/no/existe")) && !moved(dir, Some(dir)));
 }
+#[test]
+fn messages_follow_the_language() {
+    crate::lang::with(crate::lang::Lang::En, || {
+        assert_eq!((TabColor::Red.label(), TabColor::Gray.label()), ("Red", "Gray"));
+        let c = Config::parse("x\nfont-size = a\neditor = {file\nkeybind = a=b\nlanguage = xx");
+        assert_eq!(c.errors[..2], ["Line 1: missing “=”", "Line 2: invalid value for font-size: a"]);
+        assert!(c.errors.iter().any(|e| e == "Line 4: unknown action: b"), "{:?}", c.errors);
+        assert!(c.errors.iter().any(|e| e.contains("(a command with {file}, {line}, and {column} also works)")), "{:?}", c.errors);
+    })
+}

@@ -1,4 +1,5 @@
 //! Avisos: el final de un comando largo y lo que piden los programas (OSC 9 y 777).
+use crate::t;
 use crate::card_view::running_text;
 use crate::history::short_directory;
 use std::time::{Duration, Instant};
@@ -25,7 +26,7 @@ impl Mark {
     }
     /// Para el lector de pantalla.
     pub fn label(self) -> &'static str {
-        ["terminó", "falló", "aviso"][self as usize]
+        [t!("notify.label_done"), t!("notify.label_failed"), t!("notify.label_asked")][self as usize]
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,11 +53,11 @@ pub fn finished(e: &Finished, tab: Option<&str>, after: Option<usize>) -> Option
     if e.seconds < after? as u64 || e.status == Some(130) {
         return None;
     }
-    let line = e.command.iter().flat_map(|c| c.lines()).map(|l| clean(l, usize::MAX)).find(|l| !l.is_empty()).unwrap_or("Comando".into());
+    let line = e.command.iter().flat_map(|c| c.lines()).map(|l| clean(l, usize::MAX)).find(|l| !l.is_empty()).unwrap_or_else(|| t!("notify.command").into());
     let short = if line.chars().count() > COMMAND { line.chars().take(COMMAND - 1).chain(['…']).collect() } else { line };
     let (mark, how) = match e.status {
-        None | Some(0) => (Mark::Done, "Terminó".into()),
-        Some(n) => (Mark::Failed, format!("Falló ({n})")),
+        None | Some(0) => (Mark::Done, t!("notify.done").into()),
+        Some(n) => (Mark::Failed, t!("notify.failed", code = n)),
     };
     let about = [how, running_text(Duration::from_secs(e.seconds)), clean(tab.unwrap_or_default(), TITLE), clean(&short_directory(&e.directory), BODY)];
     let body = about.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");

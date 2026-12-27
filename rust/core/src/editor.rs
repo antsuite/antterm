@@ -1,4 +1,5 @@
 //! Abre un archivo en el editor del usuario, en su línea y su columna. Sin shell: la ruta es siempre un argumento suelto.
+use crate::t;
 use crate::git::command;
 use crate::session::home;
 use std::path::Path;
@@ -141,9 +142,9 @@ pub(crate) fn plan(setting: &str, file: &str, line: Option<usize>, column: Optio
         let auto = || EDITORS.iter().filter(|e| !NOT_AUTO.contains(&e.name));
         // Primero sin preguntar al shell.
         let found = [false, true].into_iter().find_map(|login| auto().find_map(|e| Some(with(find_known(e, login)?, e))));
-        return found.ok_or_else(|| "No hay ningún editor conocido instalado. Pon el tuyo en la configuración, con `editor`.".into());
+        return found.ok_or_else(|| t!("editor.none").into());
     }
-    let missing = |n: &str| format!("No se encuentra el editor «{n}». Se cambia en la configuración, con `editor`.");
+    let missing = |n: &str| t!("editor.missing", name = n);
     let w = words(setting).filter(|_| is_valid(setting)).ok_or_else(|| missing(setting))?;
     if let (1, Some(e)) = (w.len(), known(&w[0])) {
         let program = if w[0].contains('/') { find(&w[0], false) } else { find(&w[0], false).filter(|_| w[0] != e.name).or_else(|| find_known(e, true)) };
@@ -172,7 +173,7 @@ fn launch(v: &[String]) -> Result<(), String> {
     let mut c = Command::new(&v[0]);
     c.args(&v[1..]).current_dir("/").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // Lanzado desde el terminal de otro editor, `code` creería estar dentro de él.
-    for k in ["ELECTRON_RUN_AS_NODE", "VSCODE_IPC_HOOK_CLI", "ANTTERM_KEY", "ANTTERM_ENV", "ANTTERM_ZDOTDIR"] {
+    for k in ["ELECTRON_RUN_AS_NODE", "VSCODE_IPC_HOOK_CLI", "ANTTERM_KEY", "ANTTERM_ENV", "ANTTERM_ZDOTDIR", "ANTTERM_LANGUAGE"] {
         c.env_remove(k);
     }
     // Sesión propia: sigue abierto al cerrar antTerm.
@@ -182,14 +183,14 @@ fn launch(v: &[String]) -> Result<(), String> {
             Ok(())
         });
     }
-    let mut child = c.spawn().map_err(|e| format!("No se pudo abrir «{name}»: {e}"))?;
+    let mut child = c.spawn().map_err(|e| t!("editor.open_failed", name = name, error = e))?;
     let end = Instant::now() + Duration::from_secs(3);
     while Instant::now() < end {
         match child.try_wait() {
             Ok(Some(s)) if s.success() => return Ok(()),
-            Ok(Some(s)) => return Err(format!("«{name}» no pudo abrir el archivo ({s}).")),
+            Ok(Some(s)) => return Err(t!("editor.file_failed", name = name, status = s)),
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-            Err(e) => return Err(format!("No se pudo abrir «{name}»: {e}")),
+            Err(e) => return Err(t!("editor.open_failed", name = name, error = e)),
         }
     }
     // Se recoge cuando acabe.

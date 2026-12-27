@@ -1,3 +1,4 @@
+use crate::t;
 use crate::session::{home, is_executable, login_shell};
 use std::io::{Read, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -31,11 +32,11 @@ impl CommandResult {
     /// Mensaje legible para mostrar al usuario.
     pub fn message(&self) -> String {
         if self.timed_out {
-            return "La operación tardó demasiado y se canceló.".into();
+            return t!("git.timed_out").into();
         }
         let e = self.err.lines().filter(|l| !l.starts_with("hint:")).collect::<Vec<_>>().join("\n");
         let m = if e.trim().is_empty() { self.line() } else { e.trim().into() };
-        if m.is_empty() { format!("El comando terminó con código {}.", self.status) } else { m }
+        if m.is_empty() { t!("git.exit_code", code = self.status) } else { m }
     }
 }
 
@@ -69,7 +70,7 @@ pub fn login_path() -> &'static str {
 /// Ejecuta sin shell (argumentos literales) y bloquea hasta terminar. No llamar en el hilo de la interfaz.
 pub fn run<S: AsRef<str>>(path: &str, args: &[S], dir: &str, env: &[(String, String)], input: Option<&str>, timeout: f64) -> CommandResult {
     let mut c = Command::new(path);
-    c.args(args.iter().map(|a| a.as_ref())).current_dir(dir).envs(env.iter().map(|(k, v)| (k, v)));
+    c.args(args.iter().map(|a| a.as_ref())).current_dir(dir).env_remove("ANTTERM_LANGUAGE").envs(env.iter().map(|(k, v)| (k, v)));
     c.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     // Sesión propia: no compite por el terminal desde el que se abrió la app y se puede cancelar entera.
     unsafe {

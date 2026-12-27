@@ -4,7 +4,7 @@ import Foundation
 public enum SessionError: Error, CustomStringConvertible {
     case spawn(Int32)
     public var description: String {
-        switch self { case .spawn(let e): return "No se pudo crear el PTY: \(String(cString: strerror(e)))" }
+        switch self { case .spawn(let e): return tr("shell.pty_failed", ["error": String(cString: strerror(e))]) }
     }
 }
 

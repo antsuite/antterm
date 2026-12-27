@@ -116,6 +116,10 @@ AntBuf ant_session_directory(const AntSession *s);
 AntBuf ant_session_foreground(const AntSession *s);
 void ant_session_terminate(const AntSession *s);
 
+// Idioma: las lenguas del sistema, por orden; devuelve la elegida. Textos: clave y parejas de nombre y valor.
+AntBuf ant_language_start(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_text(const uint8_t *_Nullable p, size_t n);
+
 // Configuración
 AntBuf ant_config_load(void);
 AntBuf ant_config_parse(const uint8_t *_Nullable p, size_t n);

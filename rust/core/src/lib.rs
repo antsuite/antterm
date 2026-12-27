@@ -2,6 +2,7 @@
 mod branches;
 pub mod card_view;
 pub mod cards;
+pub mod catalog;
 pub mod cell;
 pub mod config;
 pub mod editor;
@@ -9,6 +10,7 @@ pub mod git;
 pub mod groups;
 pub mod history;
 pub mod input;
+pub mod lang;
 pub mod layout;
 pub mod notify;
 mod parser;

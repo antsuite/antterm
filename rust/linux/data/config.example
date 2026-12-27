@@ -1,6 +1,9 @@
 # Configuración de antTerm. Formato: clave = valor. Un valor vacío restaura el predeterminado.
 # Recarga con Ctrl+Mayús+, (menú ▸ Recargar configuración).
 
+# Idioma de la app: auto, es o en. Se aplica al reiniciar. El inglés aún está incompleto; de momento, auto es español.
+# language = auto
+
 # font-family = Monospace
 # font-size = 11
 

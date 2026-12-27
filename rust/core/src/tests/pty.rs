@@ -376,3 +376,8 @@ fn cerrar_durante_una_busqueda_no_mata_la_app() {
     }
     assert!(runs.load(Ordering::SeqCst) > 0)
 }
+#[test]
+fn a_missing_shell_says_so_in_every_language() {
+    start(&["/no/existe"]).text("antTerm: no se pudo ejecutar el shell");
+    crate::lang::with(crate::lang::Lang::En, || start(&["/no/existe"])).text("antTerm: couldn’t run the shell")
+}

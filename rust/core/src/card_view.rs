@@ -1,4 +1,5 @@
 //! Lo que se enseña de cada tarjeta: cabecera en celdas, textos para copiar y acciones.
+use crate::t;
 use crate::cards::{is_empty, Card, CardState};
 use crate::cell::{indexed, intern, widths, Cell, Line, EOL_MARK, FAINT, SPACER, WIDE_HEAD};
 use crate::selection::{GridPoint, Selection};
@@ -37,15 +38,16 @@ const GAP: usize = 2;
 const READABLE: usize = 6;
 /// Botones que caben en `cols` columnas. No depende de nada más: si algo cambia bajo el ratón, no se mueven ni desaparecen.
 /// Siempre queda sitio para el resultado más largo, «Interrumpido», y sobra para una carpeta si las etiquetas son largas.
-fn slots(cols: usize) -> &'static [(CardAction, &'static str)] {
+/// Los anchos valen para todos los idiomas: lo comprueba `labels_fit_in_every_language`.
+fn slots(cols: usize) -> Vec<(CardAction, &'static str)> {
     use CardAction::*;
-    const SHORT: [(CardAction, &str); 3] = [(CopyCommand, "Comando"), (CopyOutput, "Salida"), (Repeat, "Repetir")];
+    let repeat = (Repeat, t!("cards.repeat"));
     match cols {
-        69.. => &[(CopyCommand, "Copiar comando"), (CopyOutput, "Copiar salida"), (Repeat, "Repetir")],
-        41.. => &SHORT,
-        31.. => &SHORT[1..],
-        22.. => &SHORT[2..],
-        _ => &[],
+        69.. => vec![(CopyCommand, t!("cards.copy_command")), (CopyOutput, t!("cards.copy_output")), repeat],
+        41.. => vec![(CopyCommand, t!("cards.command")), (CopyOutput, t!("cards.output")), repeat],
+        31.. => vec![(CopyOutput, t!("cards.output")), repeat],
+        22.. => vec![repeat],
+        _ => vec![],
     }
 }
 
@@ -76,14 +78,13 @@ impl Parts {
         let failed = c.failed();
         let result = match c.status {
             None | Some(0) => String::new(),
-            Some(n) if failed => format!("Error {n}"),
-            Some(130) => "Interrumpido".into(),
-            Some(_) => "Suspendido".into(),
+            Some(n) if failed => t!("cards.error", code = n),
+            Some(130) => t!("cards.interrupted").into(),
+            Some(_) => t!("cards.suspended").into(),
         };
         let errors = match c.errors {
             0 => String::new(),
-            1 => "1 ubicación".into(),
-            n => format!("{n} ubicaciones"),
+            n => t!("cards.locations", n = n),
         };
         let branch = c.branch.as_deref().map(clean).unwrap_or_default();
         Some(Parts { directory: clean(&short_directory(&c.directory)), branch, result, time: time.unwrap_or_default(), errors, failed })
@@ -120,16 +121,16 @@ fn short_directory(dir: &str) -> String {
 /// `0,3 s`, `2 min 5 s`, `1 h 3 min`.
 pub fn duration_text(d: Duration) -> String {
     match d.as_secs() {
-        s @ 0..60 => format!("{s},{} s", d.subsec_millis() / 100),
+        s @ 0..60 => t!("time.tenths", s = s, d = d.subsec_millis() / 100),
         _ => running_text(d),
     }
 }
 /// Mientras está en marcha, sin decimales.
 pub(crate) fn running_text(d: Duration) -> String {
     match d.as_secs() {
-        s @ 0..60 => format!("{s} s"),
-        s @ 60..3600 => format!("{} min {} s", s / 60, s % 60),
-        s => format!("{} h {} min", s / 3600, s / 60 % 60),
+        s @ 0..60 => t!("time.seconds", s = s),
+        s @ 60..3600 => t!("time.minutes", m = s / 60, s = s % 60),
+        s => t!("time.hours", h = s / 3600, m = s / 60 % 60),
     }
 }
 
@@ -206,13 +207,13 @@ impl Terminal {
         let separator = SEPARATOR.chars().count();
 
         let (mut actions, mut found) = (Vec::new(), Vec::new());
-        for (action, label) in if buttons { slots(self.cols) } else { &[] } {
+        for (action, label) in if buttons { slots(self.cols) } else { vec![] } {
             if !actions.is_empty() {
                 push(&mut actions, SEPARATOR, faint())
             }
             let from = actions.len();
             push(&mut actions, label, faint());
-            found.push(Button { action: *action, from, to: actions.len(), enabled: self.is_available(c, *action) })
+            found.push(Button { action, from, to: actions.len(), enabled: self.is_available(c, action) })
         }
         let buttons = !found.is_empty();
         let start = self.cols - actions.len();

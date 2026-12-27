@@ -16,7 +16,7 @@ mod view;
 mod window;
 
 use antterm_core::history::Entry;
-use antterm_core::{git, tabs, Config, SavedTab, VERSION};
+use antterm_core::{git, lang, tabs, Config, SavedTab, VERSION};
 use gtk::{gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -336,6 +336,11 @@ fn parse(args: &[String], cwd: Option<String>) -> Result<Launch, String> {
 
 fn main() -> glib::ExitCode {
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    // La prueba interna compara textos en español.
+    if args.iter().any(|a| a == "--smoke-test") && std::env::var_os("ANTTERM_LANGUAGE").is_none_or(|v| v.is_empty()) {
+        std::env::set_var("ANTTERM_LANGUAGE", "es")
+    }
+    lang::start(&lang::from_environment(|k| std::env::var(k).ok()));
     match args.get(1).map(|s| s.as_str()) {
         Some("--version") => {
             println!("antTerm {VERSION}");

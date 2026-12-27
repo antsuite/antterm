@@ -1,5 +1,6 @@
 #!/bin/bash
 # Dentro del contenedor, a la vez: pruebas del motor (las del shell, con bash y después con zsh y fish), prueba interna de la app (a escala 1 y 1,25) y prueba con teclado y ratón (las pestañas, el histórico y las tareas, aparte).
+export ANT_ROOT=/src ANTTERM_LANGUAGE=es
 out=${1:-/tmp/salida}; mkdir -p "$out/interna" "$out/interna-125" "$out/entrada" /tmp/r && cp -r /src/rust/. /tmp/r && cd /tmp/r
 cargo build --locked -p antterm && cargo test --locked -p antterm-core --no-run || exit 1
 app=${CARGO_TARGET_DIR:-target}/debug/antterm

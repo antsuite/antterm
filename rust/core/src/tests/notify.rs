@@ -92,3 +92,12 @@ fn config_notifications() {
     assert_eq!(Config::parse("command-notifications = false").notify_after(), None);
     assert_eq!(Config::parse("command-notifications-after = 0\ncommand-notifications-after = 86401\ncommand-notifications = 3").errors.len(), 3);
 }
+#[test]
+fn messages_follow_the_language() {
+    crate::lang::with(crate::lang::Lang::En, || {
+        let say = |e: Finished| finished(&e, None, Some(10)).map(|n| (n.title, n.body)).unwrap();
+        assert_eq!(say(end(Some("make"), Some(101), 48)), ("✗ make".into(), "Failed (101) · 48 s · /srv/web".into()));
+        assert_eq!(say(end(None, None, 60)), ("✓ Command".into(), "Finished · 1 min 0 s · /srv/web".into()));
+        assert_eq!([Mark::Done, Mark::Failed, Mark::Asked].map(Mark::label), ["finished", "failed", "notice"]);
+    })
+}

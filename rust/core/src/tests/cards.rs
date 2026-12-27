@@ -1287,3 +1287,46 @@ fn texto_para_lectores_de_pantalla() {
     t.set_cards_visible(false);
     assert_eq!(t.accessible_text(), t.screen_text())
 }
+#[test]
+fn cards_in_english() {
+    crate::lang::with(crate::lang::Lang::En, || {
+        assert_eq!([0.34, 125.0, 3780.0].map(|s| duration_text(secs(s))), ["0.3 s", "2 min 5 s", "1 h 3 min"]);
+        for (status, took, right) in [(1, 12.4, "Error 1 · 12.4 s"), (130, 3.0, "Interrupted · 3.0 s"), (128 + libc::SIGTSTP, 5.0, "Suspended · 5.0 s")] {
+            let (t, id) = done(60, "/a/tienda", Some("main"), status, took);
+            assert_eq!(sides(&t, id, false).1, right);
+        }
+        let (mut t, id) = done(120, "/a/tienda", None, 1, 5.0);
+        for (n, text) in [(1, "1 location"), (2, "2 locations")] {
+            t.card_mut(id).unwrap().errors = n;
+            assert_eq!(sides(&t, id, true).1, format!("Error 1 · {text} · 5.0 s · Copy command · Copy output · Repeat"))
+        }
+        t.resize(60, 10);
+        assert!(sides(&t, id, true).1.ends_with("Command · Output · Repeat"))
+    })
+}
+/// En cualquier idioma los botones dependen solo del ancho, y el resultado se lee entero a su lado.
+#[test]
+fn labels_fit_in_every_language() {
+    for l in crate::lang::Lang::ALL {
+        crate::lang::with(l, || {
+            for cols in 22..130 {
+                let mut before = None;
+                for status in [0, 1, 130, 128 + libc::SIGTSTP, 255] {
+                    let (t, id) = done(cols, "/a/tienda", Some("una-rama-muy-larga"), status, 3599.0);
+                    let h = t.card_header(id, true, Instant::now()).unwrap();
+                    let result = match status {
+                        0 => "",
+                        1 => "Error 1",
+                        255 => "Error 255",
+                        130 => t!("cards.interrupted"),
+                        _ => t!("cards.suspended"),
+                    };
+                    assert!(header_text(&h).contains(result), "{l:?} {cols} {}", header_text(&h));
+                    let places: Vec<_> = h.buttons.iter().map(|b| (b.from, b.to)).collect();
+                    assert_eq!((places.len(), places.last().unwrap().1), (match cols { 0..31 => 1, 31..41 => 2, _ => 3 }, cols));
+                    assert_eq!(*before.get_or_insert(places.clone()), places, "{l:?} {cols} {status}")
+                }
+            }
+        })
+    }
+}

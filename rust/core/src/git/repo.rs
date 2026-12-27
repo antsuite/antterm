@@ -1,3 +1,4 @@
+use crate::t;
 use super::command::{find, run, CommandResult, Env};
 use std::collections::HashSet;
 use std::path::Path;
@@ -183,7 +184,7 @@ impl Repository {
     /// Lecturas automáticas: sin bloqueos y sin ejecutar programas definidos por el repositorio
     /// (fsmonitor, verificación de firmas, diff externo).
     pub fn read(&self, args: &[&str]) -> CommandResult {
-        let Some(git) = git_path() else { return CommandResult::failure(127, "No se encontró git") };
+        let Some(git) = git_path() else { return CommandResult::failure(127, t!("git.not_found")) };
         let mut a = vec!["--no-pager", "--literal-pathspecs"];
         for c in ["core.fsmonitor=false", "log.showSignature=false", "core.quotePath=false", "color.ui=false"] {
             a.extend(["-c", c])
@@ -193,7 +194,7 @@ impl Repository {
     }
     /// Acciones pedidas por el usuario.
     fn write_with(&self, args: &[&str], input: Option<&str>, timeout: f64) -> CommandResult {
-        let Some(git) = git_path() else { return CommandResult::failure(127, "No se encontró git") };
+        let Some(git) = git_path() else { return CommandResult::failure(127, t!("git.not_found")) };
         let mut a = vec!["--no-pager"];
         if args.contains(&"--") {
             a.push("--literal-pathspecs")
@@ -348,7 +349,7 @@ impl Repository {
         a.extend(SAFE_DIFF);
         if c.is_untracked {
             if c.path.ends_with('/') {
-                return format!("Carpeta nueva sin seguimiento: {}", c.path);
+                return t!("git.new_folder", path = c.path);
             }
             a.extend(["--no-index", "--", "/dev/null", &c.path])
         } else if staged {
@@ -398,7 +399,7 @@ impl Repository {
         }
         let r = match TRASH.get() {
             Some(trash) => trash(&Path::new(&self.root).join(&c.path)),
-            None => Err("La papelera no está disponible.".into()),
+            None => Err(t!("git.no_trash").into()),
         };
         r.map_or_else(|e| CommandResult::failure(1, e), |_| CommandResult::default())
     }
@@ -421,10 +422,10 @@ impl Repository {
     }
     /// Siempre publica en una rama remota con el mismo nombre, nunca en el upstream si es otra (p. ej. origin/main).
     pub fn push(&self, s: &RepoSnapshot, force_with_lease: bool) -> CommandResult {
-        let Some(b) = &s.branch else { return CommandResult::failure(1, "HEAD no está en ninguna rama.") };
+        let Some(b) = &s.branch else { return CommandResult::failure(1, t!("git.detached")) };
         let triangular = self.config(&format!("branch.{b}.pushRemote")).or_else(|| self.config("remote.pushDefault"));
         let Some(remote) = triangular.as_deref().or(s.remote.as_deref()) else {
-            return CommandResult::failure(1, "El repositorio no tiene ningún remoto.");
+            return CommandResult::failure(1, t!("git.no_remote"));
         };
         let mut a = vec!["push"];
         if !s.is_published() && (s.upstream.is_none() || triangular.is_none()) {
@@ -452,7 +453,7 @@ impl Repository {
     }
     pub fn create_branch(&self, name: &str, at: Option<&str>) -> CommandResult {
         if name.starts_with('-') || !self.read(&["check-ref-format", "--branch", name]).ok() {
-            return CommandResult::failure(1, format!("«{name}» no es un nombre de rama válido."));
+            return CommandResult::failure(1, t!("git.bad_branch_name", name = name));
         }
         let mut a = vec!["switch", "-c", name];
         a.extend(at);
@@ -468,7 +469,7 @@ impl Repository {
     fn sequence(&self, verb: &[&str], c: Vec<&Commit>) -> CommandResult {
         let merges = c.iter().filter(|c| c.parents.len() > 1).count();
         if merges > 0 && merges < c.len() {
-            return CommandResult::failure(1, "La selección mezcla commits normales y de fusión; aplícalos por separado.");
+            return CommandResult::failure(1, t!("git.mixed_selection"));
         }
         let mut a = verb.to_vec();
         if merges > 0 {

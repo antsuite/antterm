@@ -1,0 +1,99 @@
+# antTerm texts in English. Format: key = text. Same keys and variables as es.txt.
+# {name} is replaced; {{ and }} are literal braces and \n is a line break. With {n}, the key has two forms: .one (1) and .other.
+
+color.red = Red
+color.orange = Orange
+color.yellow = Yellow
+color.green = Green
+color.cyan = Cyan
+color.blue = Blue
+color.purple = Purple
+color.gray = Gray
+
+common.write_failed = Couldn’t write {path}: {error}
+
+config.unreadable = Couldn’t read {path}
+config.read_only = {path} is read-only
+config.missing_equals = missing “=”
+config.line = Line {line}: {error}
+config.bad_value = invalid value for {key}: {value}
+config.unknown_theme = unknown theme: {value} (available: {themes})
+config.unknown_editor = unknown editor: {value} (a command with {{file}}, {{line}}, and {{column}} also works)
+config.bad_keybind = invalid shortcut: {value}
+config.unknown_action = unknown action: {action}
+config.unknown_key = unknown key: {key}
+
+editor.none = No known editor is installed. Set yours in the configuration with `editor`.
+editor.missing = Can’t find the editor “{name}”. Change it in the configuration with `editor`.
+editor.open_failed = Couldn’t open “{name}”: {error}
+editor.file_failed = “{name}” couldn’t open the file ({status}).
+
+git.timed_out = The operation took too long and was canceled.
+git.exit_code = The command exited with code {code}.
+git.not_found = git wasn’t found
+git.gh_not_found = gh wasn’t found
+git.new_folder = New untracked folder: {path}
+git.no_trash = The trash isn’t available.
+git.detached = HEAD isn’t on any branch.
+git.no_remote = The repository has no remotes.
+git.bad_branch_name = “{name}” isn’t a valid branch name.
+git.mixed_selection = The selection mixes regular and merge commits; apply them separately.
+
+history.use_failed = Couldn’t use {path}: {error}
+history.create_failed = Couldn’t create {path}: {error}
+history.delete_failed = Couldn’t delete {path}: {error}
+history.bad_id = Invalid identifier
+
+notify.label_done = finished
+notify.label_failed = failed
+notify.label_asked = notice
+notify.command = Command
+notify.done = Finished
+notify.failed = Failed ({code})
+
+tabs.file_header = # antTerm: pinned tabs
+
+# Buttons and result of a command card: they must fit in its header.
+cards.command = Command
+cards.output = Output
+cards.repeat = Repeat
+cards.copy_command = Copy command
+cards.copy_output = Copy output
+cards.error = Error {code}
+cards.interrupted = Interrupted
+cards.suspended = Suspended
+cards.locations.one = 1 location
+cards.locations.other = {n} locations
+
+date.today = Today
+date.yesterday = Yesterday
+date.day = {weekday}, {month} {day}
+date.day_year = {weekday}, {month} {day}, {year}
+date.note = Previous session · {month} {day}, {year}, {time}
+date.sunday = Sunday
+date.monday = Monday
+date.tuesday = Tuesday
+date.wednesday = Wednesday
+date.thursday = Thursday
+date.friday = Friday
+date.saturday = Saturday
+date.jan = Jan
+date.feb = Feb
+date.mar = Mar
+date.apr = Apr
+date.may = May
+date.jun = Jun
+date.jul = Jul
+date.aug = Aug
+date.sep = Sep
+date.oct = Oct
+date.nov = Nov
+date.dec = Dec
+
+shell.failed = antTerm: couldn’t run the shell
+shell.pty_failed = Couldn’t create the PTY: {error}
+
+time.tenths = {s}.{d} s
+time.seconds = {s} s
+time.minutes = {m} min {s} s
+time.hours = {h} h {m} min

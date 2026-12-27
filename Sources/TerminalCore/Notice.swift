@@ -14,7 +14,7 @@ public struct Notice: Equatable {
         case done, failed, asked
         public var symbol: String { ["✓", "✗", "●"][rawValue] }
         /// Para el lector de pantalla.
-        public var label: String { ["terminó", "falló", "aviso"][rawValue] }
+        public var label: String { [tr("notify.label_done"), tr("notify.label_failed"), tr("notify.label_asked")][rawValue] }
     }
     public let title: String, body: String, mark: Mark
 

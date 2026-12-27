@@ -1,5 +1,7 @@
 //! Configuración `clave = valor`, con nombres compatibles con Ghostty cuando el significado coincide.
+use crate::t;
 use crate::input::{ALT, CMD, CTRL, SHIFT};
+use crate::lang::Lang;
 use crate::parser::parse_color;
 use crate::session::home;
 use crate::tabs::replace;
@@ -206,6 +208,18 @@ fn split_binding(s: &str) -> Option<(&str, &str)> {
     (!a.is_empty()).then_some((t, a))
 }
 
+/// `clave = valor`, con el valor entre comillas o sin ellas.
+fn assignment(line: &str) -> Option<(&str, &str)> {
+    let (k, v) = line.split_once('=')?;
+    let v = v.trim();
+    Some((k.trim(), v.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(v)))
+}
+/// El idioma que pide la última línea `language`; `None`, el del sistema.
+pub fn language_in(text: &str) -> Option<Lang> {
+    let lines = text.lines().map(str::trim).filter(|l| !l.starts_with('#'));
+    Lang::from_id(lines.filter_map(assignment).filter(|(k, _)| *k == "language").last()?.1)
+}
+
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -255,19 +269,19 @@ impl Config {
         match std::fs::read_to_string(&path) {
             Ok(s) => Self::parse(&s),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
-            Err(_) => Config { errors: vec![format!("No se pudo leer {}", path.display())], ..Default::default() },
+            Err(_) => Config { errors: vec![t!("config.unreadable", path = path.display())], ..Default::default() },
         }
     }
     /// Cambia una sola clave del archivo. Si no existe, parte de `template`. Un enlace se conserva: se escribe en su destino.
     pub fn save_value(path: &Path, key: &str, value: &str, template: &str) -> Result<(), String> {
-        let failed = |e: std::io::Error| format!("No se pudo escribir {}: {e}", path.display());
+        let failed = |e: std::io::Error| t!("common.write_failed", path = path.display(), error = e);
         if std::fs::symlink_metadata(path).is_err() {
             return replace(path, with_value(template, key, value).as_bytes(), 0o644);
         }
         let real = path.canonicalize().map_err(failed)?;
         let permissions = std::fs::metadata(&real).map_err(failed)?.permissions();
         if permissions.readonly() {
-            return Err(format!("{} es de solo lectura", real.display()));
+            return Err(t!("config.read_only", path = real.display()));
         }
         std::fs::OpenOptions::new().write(true).open(&real).map_err(failed)?;
         let text = std::fs::read_to_string(&real).map_err(failed)?;
@@ -280,23 +294,19 @@ impl Config {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let r = match line.split_once('=') {
-                None => Err("falta «=»".to_string()),
-                Some((k, v)) => {
-                    let v = v.trim();
-                    let v = v.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(v);
-                    c.set(k.trim(), v, &defaults)
-                }
+            let r = match assignment(line) {
+                None => Err(t!("config.missing_equals").to_string()),
+                Some((k, v)) => c.set(k, v, &defaults),
             };
             if let Err(e) = r {
-                c.errors.push(format!("Línea {}: {e}", n + 1))
+                c.errors.push(t!("config.line", line = n + 1, error = e))
             }
         }
         c
     }
 
     fn set(&mut self, key: &str, v: &str, d: &Config) -> Result<(), String> {
-        let bad = || format!("valor no válido para {key}: {v}");
+        let bad = || t!("config.bad_value", key = key, value = v);
         fn range<T: Value>(slot: &mut T, default: T, v: &str, lo: T, hi: T) -> Option<()> {
             *slot = if v.is_empty() { default } else { T::read(v).filter(|x| *x >= lo && *x <= hi)? };
             Some(())
@@ -324,6 +334,8 @@ impl Config {
                 self.font_family = text(v).unwrap_or_else(|| d.font_family.clone());
                 Some(())
             }
+            // Lo aplica `lang::start` al arrancar.
+            "language" => (matches!(v, "" | "auto") || Lang::from_id(v).is_some()).then_some(()),
             "font-size" => range(&mut self.font_size, d.font_size, v, 4.0, 200.0),
             "theme" => {
                 let (mut light, mut dark) = (v, v);
@@ -339,7 +351,7 @@ impl Config {
                     }
                 }
                 if ![light, dark].iter().all(|t| THEMES.contains(t)) {
-                    return Err(format!("tema desconocido: {v} (disponibles: {})", THEMES.join(", ")));
+                    return Err(t!("config.unknown_theme", value = v, themes = THEMES.join(", ")));
                 }
                 (self.theme_light, self.theme_dark) = (light.into(), dark.into());
                 Some(())
@@ -407,7 +419,7 @@ impl Config {
             "editor" => {
                 let e = if v.is_empty() { "auto" } else { v };
                 if !crate::editor::is_valid(e) {
-                    return Err(format!("editor desconocido: {e} (también vale una orden con {{file}}, {{line}} y {{column}})"));
+                    return Err(t!("config.unknown_editor", value = e));
                 }
                 self.editor = e.into();
                 Some(())
@@ -420,10 +432,10 @@ impl Config {
                     "clear" => self.keybinds.clear(),
                     _ => {
                         let (t, action) =
-                            split_binding(v).and_then(|(t, a)| Some((KeyTrigger::parse(t)?, a))).ok_or(format!("atajo no válido: {v}"))?;
+                            split_binding(v).and_then(|(t, a)| Some((KeyTrigger::parse(t)?, a))).ok_or(t!("config.bad_keybind", value = v))?;
                         let name = action.split(':').next().unwrap_or("");
                         if name.is_empty() || !ACTIONS.contains(&format!(" {name} ")) {
-                            return Err(format!("acción desconocida: {action}"));
+                            return Err(t!("config.unknown_action", action = action));
                         }
                         if action == "unbind" {
                             self.keybinds.remove(&t);
@@ -434,7 +446,7 @@ impl Config {
                 }
                 Some(())
             }
-            _ => return Err(format!("clave desconocida: {key}")),
+            _ => return Err(t!("config.unknown_key", key = key)),
         };
         done.ok_or_else(bad)
     }

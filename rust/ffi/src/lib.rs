@@ -4,6 +4,7 @@
 mod git;
 mod groups;
 mod history;
+mod lang;
 mod notify;
 mod places;
 mod tasks;

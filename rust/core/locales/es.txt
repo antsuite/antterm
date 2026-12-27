@@ -1,0 +1,99 @@
+# Textos de antTerm en español. Formato: clave = texto. Mismas claves y variables que en.txt.
+# {nombre} se sustituye; {{ y }} son llaves y \n, un salto de línea. Con {n}, la clave tiene dos formas: .one (1) y .other.
+
+color.red = Rojo
+color.orange = Naranja
+color.yellow = Amarillo
+color.green = Verde
+color.cyan = Cian
+color.blue = Azul
+color.purple = Morado
+color.gray = Gris
+
+common.write_failed = No se pudo escribir {path}: {error}
+
+config.unreadable = No se pudo leer {path}
+config.read_only = {path} es de solo lectura
+config.missing_equals = falta «=»
+config.line = Línea {line}: {error}
+config.bad_value = valor no válido para {key}: {value}
+config.unknown_theme = tema desconocido: {value} (disponibles: {themes})
+config.unknown_editor = editor desconocido: {value} (también vale una orden con {{file}}, {{line}} y {{column}})
+config.bad_keybind = atajo no válido: {value}
+config.unknown_action = acción desconocida: {action}
+config.unknown_key = clave desconocida: {key}
+
+editor.none = No hay ningún editor conocido instalado. Pon el tuyo en la configuración, con `editor`.
+editor.missing = No se encuentra el editor «{name}». Se cambia en la configuración, con `editor`.
+editor.open_failed = No se pudo abrir «{name}»: {error}
+editor.file_failed = «{name}» no pudo abrir el archivo ({status}).
+
+git.timed_out = La operación tardó demasiado y se canceló.
+git.exit_code = El comando terminó con código {code}.
+git.not_found = No se encontró git
+git.gh_not_found = No se encontró gh
+git.new_folder = Carpeta nueva sin seguimiento: {path}
+git.no_trash = La papelera no está disponible.
+git.detached = HEAD no está en ninguna rama.
+git.no_remote = El repositorio no tiene ningún remoto.
+git.bad_branch_name = «{name}» no es un nombre de rama válido.
+git.mixed_selection = La selección mezcla commits normales y de fusión; aplícalos por separado.
+
+history.use_failed = No se pudo usar {path}: {error}
+history.create_failed = No se pudo crear {path}: {error}
+history.delete_failed = No se pudo borrar {path}: {error}
+history.bad_id = Identificador no válido
+
+notify.label_done = terminó
+notify.label_failed = falló
+notify.label_asked = aviso
+notify.command = Comando
+notify.done = Terminó
+notify.failed = Falló ({code})
+
+tabs.file_header = # antTerm: pestañas fijadas
+
+# Botones y resultado de una tarjeta: deben caber en su cabecera.
+cards.command = Comando
+cards.output = Salida
+cards.repeat = Repetir
+cards.copy_command = Copiar comando
+cards.copy_output = Copiar salida
+cards.error = Error {code}
+cards.interrupted = Interrumpido
+cards.suspended = Suspendido
+cards.locations.one = 1 ubicación
+cards.locations.other = {n} ubicaciones
+
+date.today = Hoy
+date.yesterday = Ayer
+date.day = {weekday} {day} {month}
+date.day_year = {weekday} {day} {month} {year}
+date.note = Sesión anterior · {day} {month} {year}, {time}
+date.sunday = domingo
+date.monday = lunes
+date.tuesday = martes
+date.wednesday = miércoles
+date.thursday = jueves
+date.friday = viernes
+date.saturday = sábado
+date.jan = ene
+date.feb = feb
+date.mar = mar
+date.apr = abr
+date.may = may
+date.jun = jun
+date.jul = jul
+date.aug = ago
+date.sep = sep
+date.oct = oct
+date.nov = nov
+date.dec = dic
+
+shell.failed = antTerm: no se pudo ejecutar el shell
+shell.pty_failed = No se pudo crear el PTY: {error}
+
+time.tenths = {s},{d} s
+time.seconds = {s} s
+time.minutes = {m} min {s} s
+time.hours = {h} h {m} min

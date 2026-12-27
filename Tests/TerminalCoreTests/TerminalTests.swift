@@ -572,3 +572,17 @@ private func hist(_ t: Terminal) -> [String] {
         #expect(w.values.allSatisfy { abs($0 - 66.5) <= 1 })
     }
 }
+
+struct LanguageTests {
+    /// Tools/test.sh fija el español.
+    @Test func textsCrossTheBridge() {
+        #expect(Language.start(["en"]) == "es")
+        #expect([0, 1, 3].map { tr("cards.locations", ["n": $0]) } == ["0 ubicaciones", "1 ubicación", "3 ubicaciones"])
+        #expect(tr("git.bad_branch_name", ["name": "{n}"]) == "«{n}» no es un nombre de rama válido.")
+        #expect(tr("cards.repeat") == "Repetir")
+        #expect([Notice.Mark.done, .failed, .asked].map(\.label) == ["terminó", "falló", "aviso"])
+        #expect(SessionError.spawn(2).description == "No se pudo crear el PTY: No such file or directory")
+        let missing = "no.existe"
+        #expect(tr(missing) == missing)
+    }
+}

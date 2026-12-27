@@ -1,4 +1,5 @@
 //! Pestañas, sin interfaz: colores, orden, nombres y las fijadas que vuelven al abrir la app.
+use crate::t;
 use crate::config::Theme;
 use crate::session::home;
 use std::io::Write;
@@ -16,7 +17,9 @@ impl TabColor {
         ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "gray"][self as usize]
     }
     pub fn label(self) -> &'static str {
-        ["Rojo", "Naranja", "Amarillo", "Verde", "Cian", "Azul", "Morado", "Gris"][self as usize]
+        [
+            t!("color.red"), t!("color.orange"), t!("color.yellow"), t!("color.green"), t!("color.cyan"), t!("color.blue"), t!("color.purple"), t!("color.gray"),
+        ][self as usize]
     }
     pub fn parse(id: &str) -> Option<TabColor> {
         Self::ALL.into_iter().find(|c| c.id() == id)
@@ -137,7 +140,7 @@ pub fn load(path: &Path) -> Vec<SavedTab> {
     String::from_utf8_lossy(&data).lines().filter(|l| !l.starts_with('#')).filter_map(line).collect()
 }
 pub fn save(path: &Path, tabs: &[SavedTab]) -> Result<(), String> {
-    let mut s = String::from("# antTerm: pestañas fijadas\n");
+    let mut s = format!("{}\n", t!("tabs.file_header"));
     for t in tabs {
         let text = |v: &Option<String>| v.as_deref().map(escape).unwrap_or_default();
         s += &format!("{}\t{}\t{}", t.color.map_or("", |c| c.id()), text(&t.name), text(&t.directory));
@@ -154,7 +157,7 @@ pub fn save(path: &Path, tabs: &[SavedTab]) -> Result<(), String> {
 
 /// Escribe un archivo entero de una vez: si algo falla, queda el que había.
 pub(crate) fn replace(path: &Path, data: &[u8], mode: u32) -> Result<(), String> {
-    let failed = |e: std::io::Error| format!("No se pudo escribir {}: {e}", path.display());
+    let failed = |e: std::io::Error| t!("common.write_failed", path = path.display(), error = e);
     let dir = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir).map_err(failed)?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();

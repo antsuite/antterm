@@ -256,3 +256,20 @@ fn history_remembers_the_group() {
     fs::write(&info, old).unwrap();
     assert_eq!(s.get(&e.id), Some(Entry { tab_group: None, ..e }));
 }
+#[test]
+fn dates_in_english() {
+    // El 21 de diciembre de 2026 y el de 2020 fueron lunes; mediodía local.
+    let noon = |year: i32| unsafe {
+        let mut d: libc::tm = std::mem::zeroed();
+        (d.tm_year, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_isdst) = (year - 1900, 11, 21, 12, -1);
+        libc::mktime(&mut d) as i64
+    };
+    let (old, day) = (noon(2020), noon(2026));
+    assert_eq!([day_label(day, day + 5 * 86_400), day_label(old, day)], ["lunes 21 dic", "lunes 21 dic 2020"]);
+    assert_eq!(note(day), "Sesión anterior · 21 dic 2026, 12:00");
+    crate::lang::with(crate::lang::Lang::En, || {
+        assert_eq!([day_label(day, day), day_label(day - 86_400, day)], ["Today", "Yesterday"]);
+        assert_eq!([day_label(day, day + 5 * 86_400), day_label(old, day)], ["Monday, Dec 21", "Monday, Dec 21, 2020"]);
+        assert_eq!(note(day), "Previous session · Dec 21, 2026, 12:00");
+    })
+}
