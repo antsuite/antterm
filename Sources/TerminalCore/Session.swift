@@ -35,8 +35,13 @@ public final class Session {
     private static var language: [String: String] {
         let env = ProcessInfo.processInfo.environment
         guard ["LC_ALL", "LC_CTYPE", "LANG"].allSatisfy({ env[$0] == nil }) else { return [:] }
-        let lang = "\(Locale.current.identifier.split(separator: "@")[0]).UTF-8"
-        return ["LANG": access("/usr/share/locale/\(lang)", R_OK) == 0 ? lang : "en_US.UTF-8"]
+        return ["LANG": systemLanguage]
+    }
+    /// De los ajustes del sistema y no de `Locale.current`, que cambia con el idioma de la app.
+    public static let systemLanguage = shellLanguage(region: UserDefaults.standard.string(forKey: "AppleLocale") ?? Locale.current.identifier) { access("/usr/share/locale/\($0)", R_OK) == 0 }
+    static func shellLanguage(region: String?, installed: (String) -> Bool) -> String {
+        let lang = (region?.split(separator: "@").first).map { "\($0).UTF-8" }
+        return lang.flatMap { installed($0) ? $0 : nil } ?? "en_US.UTF-8"
     }
 
     public init(_ o: Options, configure: (Terminal) -> Void = { _ in }) throws {

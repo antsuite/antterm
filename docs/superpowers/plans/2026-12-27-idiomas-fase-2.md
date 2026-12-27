@@ -1,6 +1,6 @@
 # Idiomas, fase 2 (Mac): plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** que con `language = en` toda la app de Mac esté en inglés, incluido lo que pone macOS, y que en español siga igual.
 
@@ -38,15 +38,15 @@
 - `Language.tellSystem(_ id: String)`: pone `AppleLanguages` en `UserDefaults.argumentDomain`, en memoria y sin perder lo que ya haya en ese dominio.
 - `Session.shellLanguage(region: String?, installed: (String) -> Bool) -> String`: el valor de `LANG`.
 
-- [ ] **Step 1: Pruebas que fallan** en `LanguageTests`:
+- [x] **Step 1: Pruebas que fallan** en `LanguageTests`:
   - `keepsTheRegion`: («es», [`fr`, `es-CO`, `es`]) → `es-CO`; («en», [`es-CO`]) → `en`; («es», []) → `es`.
   - `shellLanguageIgnoresTheApp`: `es_CO` instalado → `es_CO.UTF-8`; `es_CO@calendar=x` → `es_CO.UTF-8`; no instalado o `nil` → `en_US.UTF-8`.
-- [ ] **Step 2:** `Tools/test.sh --filter LanguageTests` → falla.
-- [ ] **Step 3: Construir.**
+- [x] **Step 2:** `Tools/test.sh --filter LanguageTests` → falla.
+- [x] **Step 3: Construir.**
   - `Session` toma la región de `UserDefaults.standard.string(forKey: "AppleLocale")` y, si no hay, de `Locale.current`. Se calcula una vez.
   - `main.swift`: `--config`, `Language.start()`, `tellSystem`, `--help` y por último `NSApplication.shared`. Las lenguas del sistema se leen antes de llamar a `tellSystem`.
   - `Info.plist`: `CFBundleDevelopmentRegion` = `en` y `CFBundleLocalizations` = `en`, `es`.
-- [ ] **Step 4:** `Tools/test.sh` → pasa.
+- [x] **Step 4:** `Tools/test.sh` → pasa.
 
 ### Task 2: Aplicación y menús
 
@@ -54,33 +54,33 @@
 
 **Interfaces — Produces:** en `tests/catalog.rs`, `swift_has_no_loose_texts`, con la lista de archivos que ya se han pasado; cada tarea añade los suyos.
 
-- [ ] **Step 1: Prueba que falla.** `swift_has_no_loose_texts`, solo con `ANT_ROOT`: en los archivos de la lista, sin comentarios ni líneas con `NSLog` o `print("AVISO`, ningún literal contiene `áéíóúñ¿¡«»` ni coincide entero con un texto de `es.txt` que en inglés sea distinto. Empieza con `AppDelegate.swift` y `main.swift`.
-- [ ] **Step 2:** `bash -c 'source Tools/env.sh; engine_tests catalog'` → falla y nombra los literales.
-- [ ] **Step 3: Construir.** Secciones «Comunes», «Aplicación» y «Menús» de la tabla.
+- [x] **Step 1: Prueba que falla.** `swift_has_no_loose_texts`, solo con `ANT_ROOT`: en los archivos de la lista, sin comentarios ni líneas con `NSLog` o `print("AVISO`, ningún literal contiene `áéíóúñ¿¡«»` ni coincide entero con un texto de `es.txt` que en inglés sea distinto. Empieza con `AppDelegate.swift` y `main.swift`.
+- [x] **Step 2:** `bash -c 'source Tools/env.sh; engine_tests catalog'` → falla y nombra los literales.
+- [x] **Step 3: Construir.** Secciones «Comunes», «Aplicación» y «Menús» de la tabla.
   - `buildMenus` guarda el menú de visualización en una variable y busca «Panel Git» por su acción, `toggle_git_panel`, no por el título.
   - Los avisos de dos frases las unen con `\n` en el código; cada frase es una clave.
-- [ ] **Step 4:** `engine_tests catalog` y la prueba de humo → pasan.
+- [x] **Step 4:** `engine_tests catalog` y la prueba de humo → pasan.
 
 ### Task 3: Pestañas, histórico, tareas y terminal
 
 **Files:** Modify `TabBar.swift`, `TerminalWindow.swift`, `Recorder.swift`, `HistoryWindow.swift`, `TasksWindow.swift`, `TerminalView.swift`, los catálogos y la lista de la prueba.
 
-- [ ] **Step 1:** añadir los seis archivos a la lista; `engine_tests catalog` → falla.
-- [ ] **Step 2: Construir** las secciones «Pestañas y grupos», «Histórico y tareas» y «Terminal». El nombre automático de un grupo se crea en el idioma activo y no cambia después.
-- [ ] **Step 3:** `engine_tests catalog` y la prueba de humo → pasan.
+- [x] **Step 1:** añadir los seis archivos a la lista; `engine_tests catalog` → falla.
+- [x] **Step 2: Construir** las secciones «Pestañas y grupos», «Histórico y tareas» y «Terminal». El nombre automático de un grupo se crea en el idioma activo y no cambia después.
+- [x] **Step 3:** `engine_tests catalog` y la prueba de humo → pasan.
 
 ### Task 4: Panel Git
 
 **Files:** Modify `GitPanelModel.swift`, `GitPanelView.swift`, los catálogos y la lista de la prueba.
 
-- [ ] **Step 1:** añadir los dos archivos a la lista; `engine_tests catalog` → falla.
-- [ ] **Step 2: Construir** las tres secciones del panel.
+- [x] **Step 1:** añadir los dos archivos a la lista; `engine_tests catalog` → falla.
+- [x] **Step 2: Construir** las tres secciones del panel.
   - `GitPanelModel.Tab` deja de llevar textos como valor.
   - `info(_:)` y el texto de `git.no_repository_hint` usan `Text(LocalizedStringKey(tr(…)))`, para que `` `cd` `` y `` `gh` `` sigan viéndose como código. Todo lo demás, `Text(tr(…))`.
   - `age` usa `Locale(identifier: Language.current)`: propiedad nueva de `Language` con el valor que devolvió `start`.
   - `git.assumed_base` se añade detrás de « · », como ahora.
-- [ ] **Step 3: Prueba** en la de humo: una rama llamada `mejora_de_*precio*` se lee igual en el panel, en español y en inglés.
-- [ ] **Step 4:** `engine_tests catalog` y la prueba de humo → pasan.
+- [x] **Step 3: Prueba** en la de humo: una rama `_cart_` y un archivo `*new*.txt` se ven con sus símbolos en las capturas del recorrido en inglés (Git no admite `*` en ramas).
+- [x] **Step 4:** `engine_tests catalog` y la prueba de humo → pasan.
 
 ### Task 5: Recorrido en inglés
 
@@ -88,19 +88,19 @@
 
 **Interfaces — Produces:** `ANTTERM_LANGUAGE=en antTerm --smoke-test CARPETA` ejecuta `englishSteps()` en vez de `steps()`.
 
-- [ ] **Step 1: Construir `englishSteps()`**, con el repositorio de `gitSteps`. Comprueba:
+- [x] **Step 1: Construir `englishSteps()`**, con el repositorio de `gitSteps`. Comprueba:
   - Ningún título de menú, ni de sus submenús, es igual a una clave ni contiene `áéíóúñ¿«`. El primer nivel es «antTerm, File, Edit, View, Panes, Window».
   - Lo que añade macOS también está en inglés: el botón de una `NSAlert` sin botones propios dice «OK».
   - Los títulos y ayudas de la barra de pestañas y de las ventanas de histórico y tareas cumplen lo mismo.
   - Recargar la configuración con `language = es` no cambia ningún título de menú.
   - `echo $LANG` en el shell da lo mismo que calcula `Session.shellLanguage` para el sistema.
   - Capturas: ventana, histórico vacío y con datos, tareas, y panel Git en sus tres secciones, a 280 puntos y al ancho normal; barra vertical a 120.
-- [ ] **Step 2:** lanzarlo en inglés → «HUMO: OK»; lanzar el de siempre → «HUMO: OK».
-- [ ] **Step 3: Mirar cada captura en inglés:** ningún texto en español, ninguna clave a la vista, nada cortado de forma que no se entienda. Los textos de SwiftUI solo se comprueban aquí y con la prueba estática, porque no se pueden leer desde dentro de la app.
+- [x] **Step 2:** lanzarlo en inglés → «HUMO: OK»; lanzar el de siempre → «HUMO: OK».
+- [x] **Step 3: Mirar cada captura en inglés:** ningún texto en español, ninguna clave a la vista, nada cortado de forma que no se entienda. Los textos de SwiftUI solo se comprueban aquí y con la prueba estática, porque no se pueden leer desde dentro de la app.
 
 ### Task 6: Comprobación entera
 
-- [ ] A la vez: `Tools/test.sh` y `Tools/test-linux.sh`. Después, `Tools/build.sh` y las dos pruebas de humo.
-- [ ] La casilla pendiente de la fase 1, en Mac: con `language = en` en un archivo de configuración, una tarjeta interrumpida dice «Interrupted» y un error de configuración sale en inglés.
-- [ ] `defaults read dev.antterm.app AppleLanguages` da lo mismo que antes de empezar.
-- [ ] Revisión independiente, una pasada de correcciones con prueba previa y mensaje de commit.
+- [x] A la vez: `Tools/test.sh` y `Tools/test-linux.sh`. Después, `Tools/build.sh` y las dos pruebas de humo.
+- [x] La casilla pendiente de la fase 1, en Mac: con `language = en` en un archivo de configuración, una tarjeta interrumpida dice «Interrupted» y un error de configuración sale en inglés.
+- [x] `defaults read dev.antterm.app AppleLanguages` da lo mismo que antes de empezar.
+- [x] Revisión independiente, una pasada de correcciones con prueba previa y mensaje de commit.

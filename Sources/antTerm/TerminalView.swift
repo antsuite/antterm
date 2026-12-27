@@ -338,11 +338,11 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
             guard let id = card(at: p, t) else { return [] }
             let cut = t.layout().frames.first { $0.card == id }?.incomplete == true
             func reason(_ a: CardAction) -> String {
-                if a == .copyOutput || a == .copyAll { return cut ? "Falta parte de la salida" : "No hay salida" }
-                guard let s = t.cardText(id, .copyCommand) else { return "No se conoce el comando exacto" }
-                return a == .repeat && s.contains(where: \.isNewline) && !t.modes.bracketedPaste ? "Este shell ejecutaría cada línea al escribirla" : "Hace falta un prompt vacío"
+                if a == .copyOutput || a == .copyAll { return cut ? tr("terminal.output_cut") : tr("terminal.no_output") }
+                guard let s = t.cardText(id, .copyCommand) else { return tr("terminal.unknown_command") }
+                return a == .repeat && s.contains(where: \.isNewline) && !t.modes.bracketedPaste ? tr("terminal.runs_each_line") : tr("terminal.needs_prompt")
             }
-            return [("Copiar comando", CardAction.copyCommand), ("Copiar salida", .copyOutput), ("Copiar todo", .copyAll), ("Repetir", .repeat)].map { title, action in
+            return [(tr("cards.copy_command"), CardAction.copyCommand), (tr("cards.copy_output"), .copyOutput), (tr("terminal.copy_all"), .copyAll), (tr("cards.repeat"), .repeat)].map { title, action in
                 let ok = action == .repeat ? t.canRepeat(id) : t.cardText(id, action) != nil
                 // Sin acción, el menú lo desactiva.
                 let i = NSMenuItem(title: title, action: ok ? #selector(cardMenuAction(_:)) : nil, keyEquivalent: "")
@@ -401,7 +401,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         // Un fallo inmediato (p. ej. un comando inexistente) se deja a la vista.
         if code != 0 && Date().timeIntervalSince(started) < 1.5 {
             failedToStart = true
-            session.withTerminal { $0.feed("\r\n\u{1b}[0;33m[El proceso terminó con código \(code). Pulsa una tecla para cerrar.]\u{1b}[0m") }
+            session.withTerminal { $0.feed("\r\n\u{1b}[0;33m\(tr("terminal.exited", ["code": code]))\u{1b}[0m") }
             scheduleFrame()
         } else { delegate?.terminalExited(self) }
     }
@@ -715,7 +715,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     private static func text(_ t: Terminal, _ p: FilePlace) -> String { t.text(in: Selection(anchor: p.start, head: p.end)) }
     /// Los editores que abren las pruebas y los de verdad pasan por aquí.
     private static let files = DispatchQueue(label: "archivos", qos: .userInitiated, attributes: .concurrent)
-    private lazy var errorQueue = DispatchQueue(label: "errores", qos: .userInitiated)
+    private lazy var errorQueue = DispatchQueue(label: "errors", qos: .userInitiated)
 
     private func setPlace(_ p: FilePlace?) {
         guard p != pointed else { return }
@@ -754,7 +754,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
                 switch r {
                 case .opened: break
                 case .inTerminal(let c): if let self { delegate?.terminal(self, run: c, in: dir) }
-                case .failed(let why): AppDelegate.shared.alert("No se pudo abrir el archivo", why)
+                case .failed(let why): AppDelegate.shared.alert(tr("terminal.file_not_opened"), why)
                 }
             }
         }
@@ -791,9 +791,9 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         menuLooking = true
         Self.files.async { box.file = found.resolve(dir); done.signal(); DispatchQueue.main.async { [weak self] in self?.menuLooking = false } }
         guard done.wait(timeout: .now() + 0.15) == .success, let file = box.file else { return [] }
-        return [BlockItem("Abrir en el editor") { [weak self] in self?.openFile(file, found) },
-                BlockItem("Copiar ruta") { [weak self] in self?.copy(file) },
-                BlockItem("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)]) }]
+        return [BlockItem(tr("terminal.open_in_editor")) { [weak self] in self?.openFile(file, found) },
+                BlockItem(tr("terminal.copy_path")) { [weak self] in self?.copy(file) },
+                BlockItem(tr("terminal.show_in_finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)]) }]
     }
 
     private func open(_ u: URL) {
@@ -886,9 +886,9 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         let risky = config.pasteProtection && s.contains(where: \.isNewline) && !session.withTerminal { $0.modes.bracketedPaste }
         guard risky, let window else { go(); return }
         let a = NSAlert()
-        a.messageText = "¿Pegar varias líneas?"
-        a.informativeText = "El programa actual no admite pegado delimitado: cada línea podría ejecutarse al pegarla.\n\n" + s.prefix(300)
-        a.addButton(withTitle: "Pegar"); a.addButton(withTitle: "Cancelar")
+        a.messageText = tr("terminal.paste_title")
+        a.informativeText = tr("terminal.paste_text") + "\n\n" + s.prefix(300)
+        a.addButton(withTitle: tr("menu.paste")); a.addButton(withTitle: tr("common.cancel"))
         a.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { go() } }
     }
     override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { .copy }
@@ -942,8 +942,8 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
             bar.material = .popover; bar.blendingMode = .withinWindow; bar.wantsLayer = true; bar.layer?.cornerRadius = 8
             bar.autoresizingMask = [.minXMargin, .maxYMargin]
             let field = NSSearchField(frame: NSRect(x: 8, y: 6, width: bar.bounds.width - 88, height: 24))
-            field.placeholderString = "Buscar"; field.delegate = self; field.autoresizingMask = .width
-            field.setAccessibilityLabel("Buscar en el terminal")
+            field.placeholderString = tr("terminal.find"); field.delegate = self; field.autoresizingMask = .width
+            field.setAccessibilityLabel(tr("terminal.find_label"))
             let label = NSTextField(labelWithString: "")
             label.frame = NSRect(x: bar.bounds.width - 76, y: 10, width: 68, height: 16)
             label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular); label.alignment = .right; label.textColor = .secondaryLabelColor
@@ -993,7 +993,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
-    override func accessibilityLabel() -> String? { "Terminal" }
+    override func accessibilityLabel() -> String? { tr("terminal.label") }
     override func accessibilityValue() -> Any? { session.withTerminal { $0.accessibleText } }
     override func accessibilitySelectedText() -> String? { session.withTerminal { $0.selectedText } }
 }

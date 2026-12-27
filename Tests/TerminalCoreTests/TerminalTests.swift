@@ -585,4 +585,14 @@ struct LanguageTests {
         let missing = "no.existe"
         #expect(tr(missing) == missing)
     }
+    @Test func keepsTheRegion() {
+        #expect(Language.tag(for: "es", among: ["fr", "es-CO", "es"]) == "es-CO")
+        #expect(Language.tag(for: "en", among: ["es-CO", "est"]) == "en" && Language.tag(for: "es", among: ["est"]) == "es" && Language.tag(for: "es", among: []) == "es")
+    }
+    @Test func shellLanguageIgnoresTheApp() {
+        let have = { (l: String) in l == "es_CO.UTF-8" }
+        #expect(Session.shellLanguage(region: "es_CO", installed: have) == "es_CO.UTF-8")
+        #expect(Session.shellLanguage(region: "es_CO@calendar=x", installed: have) == "es_CO.UTF-8")
+        #expect(Session.shellLanguage(region: "fr_CO", installed: have) == "en_US.UTF-8" && Session.shellLanguage(region: nil, installed: have) == "en_US.UTF-8")
+    }
 }

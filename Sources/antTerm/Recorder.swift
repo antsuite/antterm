@@ -200,11 +200,11 @@ final class SessionNotice: NSView {
 
     init(count: Int, open: @escaping () -> Void, dismiss: @escaping () -> Void) {
         self.open = open; self.dismiss = dismiss
-        button = NSButton(title: count == 1 ? "Reabrir la pestaña de la última vez" : "Reabrir las \(count) pestañas de la última vez", target: nil, action: #selector(reopen))
-        closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Cerrar aviso")!, target: nil, action: #selector(hide))
+        button = NSButton(title: tr("tabs.reopen_last", ["n": count]), target: nil, action: #selector(reopen))
+        closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: tr("common.dismiss"))!, target: nil, action: #selector(hide))
         super.init(frame: .zero)
         button.bezelStyle = .accessoryBarAction; button.controlSize = .small; button.font = .systemFont(ofSize: 12)
-        closeButton.isBordered = false; closeButton.toolTip = "Cerrar aviso"; closeButton.contentTintColor = .secondaryLabelColor
+        closeButton.isBordered = false; closeButton.toolTip = tr("common.dismiss"); closeButton.contentTintColor = .secondaryLabelColor
         for b in [button, closeButton] { b.target = self; b.refusesFirstResponder = false; addSubview(b) }
     }
     required init?(coder: NSCoder) { fatalError() }

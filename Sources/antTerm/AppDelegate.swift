@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         guard Renderer.isAvailable else {
-            let a = NSAlert(); a.messageText = "antTerm necesita Metal"; a.informativeText = "No se pudo inicializar la GPU."; a.runModal()
+            let a = NSAlert(); a.messageText = tr("app.needs_metal"); a.informativeText = tr("app.no_gpu"); a.runModal()
             exit(1)
         }
         // Repetición de teclas en lugar del menú de acentos; solo en memoria.
@@ -42,9 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let busy = windows.flatMap(\.busyPanes)
         if smokeDirectory == nil, config.confirmClose, !busy.isEmpty {
             let al = NSAlert()
-            al.messageText = "¿Salir de antTerm?"
-            al.informativeText = "Hay \(busy.count) proceso(s) en ejecución que se terminarán."
-            al.addButton(withTitle: "Salir"); al.addButton(withTitle: "Cancelar")
+            al.messageText = tr("app.quit_title")
+            al.informativeText = tr("app.quit_text", ["n": busy.count])
+            al.addButton(withTitle: tr("app.quit")); al.addButton(withTitle: tr("common.cancel"))
             if al.runModal() != .alertFirstButtonReturn { return .terminateCancel }
         }
         if !quitting { recorder.close(tabs, byApp: true) }
@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let now = parked + tabs.filter(\.pinned).map(\.saved)
         guard !quitting, now != stored else { return }
         stored = now
-        if let e = Tabs.save(now), !warned { warned = true; alert("No se pudieron guardar las pestañas fijadas", e) }
+        if let e = Tabs.save(now), !warned { warned = true; alert(tr("app.pins_not_saved"), e) }
     }
     func park(_ s: SavedTab) { parked.append(s) }
     /// Para las pruebas.
@@ -110,13 +110,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             } catch { failed.append(s); reason = "\(error)" }
         }
         parked = failed
-        if !failed.isEmpty { DispatchQueue.main.async { self.alert("No se pudieron abrir \(failed.count) pestañas fijadas", reason + "\nSiguen guardadas para la próxima vez.") } }
+        if !failed.isEmpty { DispatchQueue.main.async { self.alert(tr("app.pins_not_opened", ["n": failed.count]), reason + "\n" + tr("app.pins_kept")) } }
         return open
     }
 
     // MARK: Histórico
 
-    private(set) lazy var recorder = Recorder { [weak self] in self?.alert("No se pudo guardar el histórico", $0 + "\nantTerm sigue funcionando sin él.") }
+    private(set) lazy var recorder = Recorder { [weak self] in self?.alert(tr("app.history_not_saved"), $0 + "\n" + tr("app.works_without_history")) }
     /// Las que había abiertas al acabar la vez anterior.
     private var lastSession: [String] = []
     func startHistory() {
@@ -130,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
     private(set) var history: HistoryWindowController?
     private func showHistory(from c: TerminalWindowController?) {
-        guard recorder.store != nil else { alert("El histórico está desactivado", "Se activa con tab-history = true en la configuración."); return }
+        guard recorder.store != nil else { alert(tr("app.history_off"), tr("app.history_off_text")); return }
         if history == nil { history = HistoryWindowController(recorder: recorder) }
         history!.show(over: c)
     }
@@ -188,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         } else if !open.isEmpty { show(restorePinned() + open, from: nil) }
         tabsChanged(); history?.model.reload()
         if remaining.isEmpty { hideNotice() }
-        if failed > 0 { alert(failed == 1 ? "No se pudo reabrir la pestaña" : "No se pudieron reabrir \(failed) pestañas", reason + "\nSigue en el histórico.") }
+        if failed > 0 { alert(tr("app.tabs_not_reopened", ["n": failed]), reason + "\n" + tr("app.still_in_history")) }
     }
 
     func alert(_ title: String, _ text: String) {
@@ -218,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
     private func makeTab(like t: TerminalTab?, in directory: String? = nil) -> TerminalTab? {
         do { return try TerminalTab(config: config, directory: directory ?? t?.active?.session.workingDirectory, fontSize: t?.active?.currentFontSize) } catch {
-            alert("No se pudo abrir el terminal", "\(error)"); return nil
+            alert(tr("app.no_terminal"), "\(error)"); return nil
         }
     }
     private func newTab(in c: TerminalWindowController, from t: TerminalTab?) { if let n = makeTab(like: t) { if let t { n.inherit(t) }; c.insert(n) } }
@@ -242,9 +242,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         default: guard ["manual", "repository"].contains(value) else { return }; config.tabGroups = value
         }
         windows.forEach { $0.apply(config, old: old) }
-        if let e = Config.save(key, value, template: Self.template) { alert("No se pudo guardar la configuración", e + "\nSe aplica solo en esta sesión.") }
+        if let e = Config.save(key, value, template: Self.template) { alert(tr("app.config_not_saved"), e + "\n" + tr("app.this_session_only")) }
     }
-    private static var template: String { Bundle.main.path(forResource: "config.example", ofType: nil).flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? "# Configuración de antTerm\n" }
+    private static var template: String { Bundle.main.path(forResource: "config.example", ofType: nil).flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? tr("app.config_header") + "\n" }
     func reload(_ c: Config = Config.load()) {
         let old = config
         config = c
@@ -257,13 +257,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
     /// Lo que no se pudo aplicar de la configuración.
     var problems: [String] {
-        config.errors + (FontSet.resolve(config.fontFamily, 12) == nil ? ["font-family: «\(config.fontFamily)» no está instalada; se usa la del sistema"] : [])
+        config.errors + (FontSet.resolve(config.fontFamily, 12) == nil ? [tr("app.font_missing", ["name": config.fontFamily])] : [])
     }
     private func showErrors() {
         guard !problems.isEmpty, smokeDirectory == nil else { return }
         let a = NSAlert()
-        a.messageText = "Hay errores en la configuración"
-        a.informativeText = problems.prefix(12).joined(separator: "\n") + "\n\nEl resto de opciones se ha aplicado."
+        a.messageText = tr("app.config_errors")
+        a.informativeText = problems.prefix(12).joined(separator: "\n") + "\n\n" + tr("app.config_rest_applied")
         if let w = current?.window { a.beginSheetModal(for: w) } else { a.runModal() }
     }
     private func openConfig() {
@@ -312,7 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         guard let a = i.representedObject as? String else { return true }
         if let t = current?.current {
-            if a == "toggle_tab_pin" { i.title = t.pinned ? "Soltar pestaña" : "Fijar pestaña" }
+            if a == "toggle_tab_pin" { i.title = t.pinned ? tr("tabs.unpin") : tr("tabs.pin") }
             if a.hasPrefix("tab_color:") { i.state = a == "tab_color:" + (t.color?.id ?? "none") ? .on : .off }
         }
         if a == "reopen_session" { return !remaining.isEmpty }
@@ -328,8 +328,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
     /// `card`: acciones de la tarjeta sobre la que se abre.
     static func contextMenu(_ c: Config, card: [NSMenuItem] = [], file: [NSMenuItem] = []) -> NSMenu {
-        let m = menu("", [("Copiar", "copy_to_clipboard"), ("Pegar", "paste_from_clipboard"), nil, ("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), nil,
-                  ("Limpiar", "clear_screen"), ("Reiniciar terminal", "reset"), nil, ("Cerrar panel", "close_surface")], c)
+        let m = menu("", [(tr("menu.copy"), "copy_to_clipboard"), (tr("menu.paste"), "paste_from_clipboard"), nil, (tr("menu.split_right"), "new_split:right"), (tr("menu.split_down"), "new_split:down"), nil,
+                  (tr("menu.clear"), "clear_screen"), (tr("menu.reset"), "reset"), nil, (tr("menu.close_pane"), "close_surface")], c)
         if !card.isEmpty { for (i, item) in ([.separator()] + card).enumerated() { m.insertItem(item, at: 2 + i) } }
         if !file.isEmpty { for (i, item) in (file + [.separator()]).enumerated() { m.insertItem(item, at: i) } }
         return m
@@ -337,34 +337,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func buildMenus() {
         let c = config, main = NSMenu()
         func add(_ m: NSMenu) { let i = NSMenuItem(title: m.title, action: nil, keyEquivalent: ""); i.submenu = m; main.addItem(i) }
-        let app = Self.menu("antTerm", [("Abrir configuración…", "open_config"), ("Recargar configuración", "reload_config"), nil], c)
-        app.insertItem(NSMenuItem(title: "Acerca de antTerm", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""), at: 0)
+        let app = Self.menu("antTerm", [(tr("menu.open_config"), "open_config"), (tr("menu.reload_config"), "reload_config"), nil], c)
+        app.insertItem(NSMenuItem(title: tr("menu.about"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""), at: 0)
         app.insertItem(.separator(), at: 1)
-        app.addItem(NSMenuItem(title: "Ocultar antTerm", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
-        app.addItem(.separator()); app.addItem(Self.item("Salir de antTerm", "quit", c))
+        app.addItem(NSMenuItem(title: tr("menu.hide"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        app.addItem(.separator()); app.addItem(Self.item(tr("menu.quit"), "quit", c))
         add(app)
-        add(Self.menu("Archivo", [("Nueva ventana", "new_window"), ("Nueva pestaña", "new_tab"), nil,
-                                  ("Reabrir pestaña cerrada", "reopen_tab"), ("Reabrir las de la última vez", "reopen_session"), ("Histórico…", "show_history"), nil, ("Tareas del proyecto…", "show_tasks"), nil, ("Dividir a la derecha", "new_split:right"), ("Dividir abajo", "new_split:down"), nil,
-                                  ("Cerrar panel", "close_surface"), ("Cerrar pestaña", "close_tab"), ("Cerrar ventana", "close_window")], c))
-        let edit = Self.menu("Edición", [("Copiar", "copy_to_clipboard"), ("Pegar", "paste_from_clipboard"), ("Seleccionar todo", "select_all"), nil,
-                                  ("Buscar…", "start_search"), ("Resultado siguiente", "navigate_search:next"), ("Resultado anterior", "navigate_search:previous"), nil,
-                                  ("Error siguiente", "next_error"), ("Error anterior", "previous_error")], c)
+        add(Self.menu(tr("menu.file"), [(tr("menu.new_window"), "new_window"), (tr("menu.new_tab"), "new_tab"), nil,
+                                  (tr("menu.reopen_tab"), "reopen_tab"), (tr("menu.reopen_session"), "reopen_session"), (tr("menu.history"), "show_history"), nil, (tr("menu.tasks"), "show_tasks"), nil, (tr("menu.split_right"), "new_split:right"), (tr("menu.split_down"), "new_split:down"), nil,
+                                  (tr("menu.close_pane"), "close_surface"), (tr("menu.close_tab"), "close_tab"), (tr("menu.close_window"), "close_window")], c))
+        let edit = Self.menu(tr("menu.edit"), [(tr("menu.copy"), "copy_to_clipboard"), (tr("menu.paste"), "paste_from_clipboard"), (tr("menu.select_all"), "select_all"), nil,
+                                  (tr("menu.find"), "start_search"), (tr("menu.next_match"), "navigate_search:next"), (tr("menu.previous_match"), "navigate_search:previous"), nil,
+                                  (tr("menu.next_error"), "next_error"), (tr("menu.previous_error"), "previous_error")], c)
         // Para los campos de texto del panel Git; en el terminal quedan desactivados.
-        for (i, (title, sel, key)) in [("Deshacer", "undo:", "z"), ("Cortar", "cut:", "x")].enumerated() {
+        for (i, (title, sel, key)) in [(tr("menu.undo"), "undo:", "z"), (tr("menu.cut"), "cut:", "x")].enumerated() {
             edit.insertItem(NSMenuItem(title: title, action: Selector((sel)), keyEquivalent: key), at: i)
         }
         add(edit)
-        add(Self.menu("Visualización", [("Aumentar texto", "increase_font_size"), ("Reducir texto", "decrease_font_size"), ("Tamaño original", "reset_font_size"), nil,
-                                        ("Ir al principio", "scroll_to_top"), ("Ir al final", "scroll_to_bottom"), ("Página anterior", "scroll_page_up"), ("Página siguiente", "scroll_page_down"), nil,
-                                        ("Panel Git", "toggle_git_panel"), nil, ("Limpiar", "clear_screen"), ("Reiniciar terminal", "reset"), nil, ("Pantalla completa", "toggle_fullscreen")], c))
-        add(Self.menu("Paneles", [("Panel siguiente", "goto_split:next"), ("Panel anterior", "goto_split:previous"), ("Panel izquierdo", "goto_split:left"), ("Panel derecho", "goto_split:right"),
-                                  ("Panel superior", "goto_split:up"), ("Panel inferior", "goto_split:down"), nil, ("Igualar paneles", "equalize_splits"), ("Ampliar panel", "toggle_split_zoom")], c))
+        let view = Self.menu(tr("menu.view"), [(tr("menu.bigger"), "increase_font_size"), (tr("menu.smaller"), "decrease_font_size"), (tr("menu.actual_size"), "reset_font_size"), nil,
+                                        (tr("menu.top"), "scroll_to_top"), (tr("menu.bottom"), "scroll_to_bottom"), (tr("menu.page_up"), "scroll_page_up"), (tr("menu.page_down"), "scroll_page_down"), nil,
+                                        (tr("menu.git_panel"), "toggle_git_panel"), nil, (tr("menu.clear"), "clear_screen"), (tr("menu.reset"), "reset"), nil, (tr("menu.full_screen"), "toggle_fullscreen")], c)
+        add(view)
+        add(Self.menu(tr("menu.panes"), [(tr("menu.next_pane"), "goto_split:next"), (tr("menu.previous_pane"), "goto_split:previous"), (tr("menu.left_pane"), "goto_split:left"), (tr("menu.right_pane"), "goto_split:right"),
+                                  (tr("menu.upper_pane"), "goto_split:up"), (tr("menu.lower_pane"), "goto_split:down"), nil, (tr("menu.equalize"), "equalize_splits"), (tr("menu.zoom"), "toggle_split_zoom")], c))
         func nest(_ m: NSMenu, in parent: NSMenu, at i: Int) { let x = NSMenuItem(title: m.title, action: nil, keyEquivalent: ""); x.submenu = m; parent.insertItem(x, at: i) }
-        let view = main.item(withTitle: "Visualización")!.submenu!
-        nest(Self.menu("Pestañas", [("Arriba", "tab_position:top"), ("A la izquierda", "tab_position:left"), ("A la derecha", "tab_position:right"), nil, ("Agrupar a mano", "tab_groups:manual"), ("Agrupar por repositorio", "tab_groups:repository")], c), in: view, at: view.indexOfItem(withTitle: "Panel Git") + 1)
-        let win = Self.menu("Ventana", [("Pestaña siguiente", "next_tab"), ("Pestaña anterior", "previous_tab"), nil, ("Renombrar pestaña…", "rename_tab"), ("Fijar pestaña", "toggle_tab_pin"), ("Nuevo grupo con la pestaña…", "new_tab_group"), ("Sacar del grupo", "ungroup_tab"), nil], c)
-        nest(Self.menu("Color de la pestaña", TabColor.all.map { ($0.label, "tab_color:" + $0.id) } + [nil, ("Ninguno", "tab_color:none")], c), in: win, at: 4)
-        win.insertItem(NSMenuItem(title: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"), at: 0)
+        nest(Self.menu(tr("menu.tabs"), [(tr("menu.tabs_top"), "tab_position:top"), (tr("menu.tabs_left"), "tab_position:left"), (tr("menu.tabs_right"), "tab_position:right"), nil, (tr("menu.group_manual"), "tab_groups:manual"), (tr("menu.group_repository"), "tab_groups:repository")], c), in: view, at: view.items.firstIndex { $0.representedObject as? String == "toggle_git_panel" }! + 1)
+        let win = Self.menu(tr("menu.window"), [(tr("menu.next_tab"), "next_tab"), (tr("menu.previous_tab"), "previous_tab"), nil, (tr("menu.rename_tab"), "rename_tab"), (tr("tabs.pin"), "toggle_tab_pin"), (tr("menu.group_tab"), "new_tab_group"), (tr("tabs.leave_group"), "ungroup_tab"), nil], c)
+        nest(Self.menu(tr("menu.tab_color"), TabColor.all.map { ($0.label, "tab_color:" + $0.id) } + [nil, (tr("tabs.no_color"), "tab_color:none")], c), in: win, at: 4)
+        win.insertItem(NSMenuItem(title: tr("menu.minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"), at: 0)
         add(win)
         NSApp.mainMenu = main; NSApp.windowsMenu = win
     }

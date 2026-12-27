@@ -63,7 +63,7 @@ final class HistoryModel: ObservableObject {
     private static func row(_ e: HistoryEntry, _ found: String?) -> Row {
         let folder = e.panes.first?.directory.map { ($0 as NSString).abbreviatingWithTildeInPath }
         let title = e.name ?? folder ?? e.title
-        let extra = [e.name == nil ? nil : folder, e.panes.lazy.compactMap(\.command).first, e.panes.count > 1 ? "\(e.panes.count) paneles" : nil].compactMap { $0 }
+        let extra = [e.name == nil ? nil : folder, e.panes.lazy.compactMap(\.command).first, e.panes.count > 1 ? tr("history.panes", ["n": e.panes.count]) : nil].compactMap { $0 }
         return Row(id: e.id, title: title, detail: extra.joined(separator: " · "), time: HistoryDate.time(e.closed ?? e.updated), color: e.color, pinned: e.pinned,
                    found: found.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
     }
@@ -127,7 +127,7 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate {
         model = HistoryModel(recorder: recorder)
         let w = HistoryPanel(contentRect: NSRect(x: 0, y: 0, width: 860, height: 540), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init(window: w)
-        w.title = "Histórico"; w.isReleasedWhenClosed = false; w.isRestorable = false; w.tabbingMode = .disallowed
+        w.title = tr("history.title"); w.isReleasedWhenClosed = false; w.isRestorable = false; w.tabbingMode = .disallowed
         w.contentMinSize = NSSize(width: 560, height: 320)
         w.delegate = self; w.model = model
         let host = NSHostingView(rootView: HistoryView(m: model, clear: { [weak self] in self?.askClear() }))
@@ -153,9 +153,9 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate {
         guard let w = window, w.attachedSheet == nil else { return }
         let a = NSAlert()
         a.alertStyle = .warning
-        a.messageText = "¿Vaciar el histórico?"; a.informativeText = "Se borran todas las pestañas cerradas y su contenido. No se puede deshacer. Las abiertas no cambian."
-        a.addButton(withTitle: "Vaciar").hasDestructiveAction = true
-        a.addButton(withTitle: "Cancelar")
+        a.messageText = tr("history.clear_title"); a.informativeText = tr("history.clear_text")
+        a.addButton(withTitle: tr("history.clear")).hasDestructiveAction = true
+        a.addButton(withTitle: tr("common.cancel"))
         a.beginSheetModal(for: w) { [weak self] in if $0 == .alertFirstButtonReturn { self?.model.recorder.clear() } }
     }
 }
@@ -193,12 +193,12 @@ struct HistoryView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Buscar en nombres, carpetas y contenido", text: $m.query).textFieldStyle(.plain).accessibilityLabel("Buscar en el histórico")
-                if m.isSearching, !m.query.isEmpty { ProgressView().controlSize(.small).accessibilityLabel("Buscando") }
+                TextField(tr("history.search_hint"), text: $m.query).textFieldStyle(.plain).accessibilityLabel(tr("history.search"))
+                if m.isSearching, !m.query.isEmpty { ProgressView().controlSize(.small).accessibilityLabel(tr("history.searching")) }
             }.padding(.horizontal, 12).frame(height: 38)
             Divider()
             if m.days.isEmpty {
-                Text(m.isEmpty ? "Aún no hay pestañas cerradas" : m.isSearching ? "Buscando…" : "Nada coincide con la búsqueda")
+                Text(m.isEmpty ? tr("history.empty") : m.isSearching ? tr("common.searching") : tr("common.nothing_matches"))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(spacing: 0) {
@@ -209,10 +209,10 @@ struct HistoryView: View {
             }
             Divider()
             HStack {
-                Button("Vaciar histórico…", action: clear).disabled(m.isEmpty)
+                Button(tr("history.clear_menu"), action: clear).disabled(m.isEmpty)
                 Spacer()
-                Button("Borrar") { m.delete() }.disabled(m.selected == nil).help("⌘⌫")
-                Button("Reabrir") { m.reopen() }.disabled(m.selected == nil).buttonStyle(.borderedProminent)
+                Button(tr("history.delete")) { m.delete() }.disabled(m.selected == nil).help("⌘⌫")
+                Button(tr("history.reopen")) { m.reopen() }.disabled(m.selected == nil).buttonStyle(.borderedProminent)
             }.padding(10)
         }
         .font(.system(size: 13))
@@ -239,7 +239,7 @@ struct HistoryView: View {
             RoundedRectangle(cornerRadius: 1.5).fill(r.color.map { Color(nsColor: NSColor(rgb: theme.color($0))) } ?? .clear).frame(width: 3).padding(.vertical, 2)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    if r.pinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.secondary).accessibilityLabel("Fijada") }
+                    if r.pinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.secondary).accessibilityLabel(tr("history.pinned")) }
                     Text(r.title).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 6)
                     Text(r.time).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
@@ -257,7 +257,7 @@ struct HistoryView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { m.selected = r.id }
-        .accessibilityAction(named: "Reabrir") { m.selected = r.id; m.reopen() }
+        .accessibilityAction(named: tr("history.reopen")) { m.selected = r.id; m.reopen() }
     }
     private var preview: some View {
         GeometryReader { g in
@@ -276,6 +276,6 @@ struct HistoryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: NSColor(rgb: m.theme.colors.background)))
-        .accessibilityLabel("Vista previa")
+        .accessibilityLabel(tr("history.preview"))
     }
 }

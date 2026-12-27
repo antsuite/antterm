@@ -28,7 +28,7 @@ final class SmokeTest {
         TerminalView.pasteboard = NSPasteboard(name: .init("dev.antterm.smoke"))
         // Desde el run loop y no desde GCD: la cola principal no es reentrante y `pump` debe poder vaciarla.
         RunLoop.main.perform { [self] in
-            steps()
+            if Language.current == "en" { englishSteps() } else { steps() }
             TerminalView.pasteboard.releaseGlobally()
             print(failures == 0 ? "HUMO: OK" : "HUMO: \(failures) fallo(s)")
             fflush(stdout)
@@ -919,6 +919,121 @@ final class SmokeTest {
         wait("al confirmar queda vacío") { store.closed().isEmpty && m.days.isEmpty }; shotOf("historico-vacio")
         check("sin tocar las abiertas", store.get(ctl.historyID!) != nil)
         h.window?.close(); win.window?.makeKeyAndOrderFront(nil); win.remove(ctl); app.recorder.clear(); pump(0.2)
+    }
+
+    // MARK: Inglés
+
+    /// Con ANTTERM_LANGUAGE=en: abre cada parte de la app y busca textos en español o claves sin traducir.
+    /// SwiftUI no deja leer sus textos desde dentro: el panel Git, el histórico y las tareas se miran en las capturas.
+    private func englishSteps() {
+        // Las palabras del catálogo español que no salen en el inglés.
+        func words(_ s: String) -> Set<String> { Set(s.split { !$0.isLetter }.filter { $0.count > 3 }.map { $0.lowercased() }) }
+        func catalog(_ id: String) -> Set<String> {
+            let s = (try? String(contentsOfFile: "rust/core/locales/\(id).txt", encoding: .utf8)) ?? ""
+            return s.split(separator: "\n").filter { !$0.hasPrefix("#") }.reduce(into: []) { $0.formUnion(words($1.components(separatedBy: " = ").dropFirst().joined(separator: " "))) }
+        }
+        let spanish = catalog("es").subtracting(catalog("en"))
+        check("catálogos a mano (hay que lanzarla desde la carpeta del proyecto)", spanish.count > 200)
+        // `tienda` es la carpeta de la prueba.
+        func bad(_ s: String) -> Bool { !words(s).isDisjoint(with: spanish.subtracting(["tienda"])) || s.contains { "áéíóúñ¿¡«»{}".contains($0) } || s.range(of: "^[a-z]+(\\.[a-z_]+)+$", options: .regularExpression) != nil }
+        func clean(_ what: String, _ texts: [String]) {
+            let wrong = texts.filter(bad)
+            check("\(what): \(texts.count) textos en inglés\(wrong.isEmpty ? "" : ", menos \(wrong)")", !texts.isEmpty && wrong.isEmpty)
+        }
+        func titles(_ m: NSMenu) -> [String] { m.items.flatMap { [$0.title, $0.toolTip ?? ""] + ($0.submenu.map(titles) ?? []) }.filter { !$0.isEmpty } }
+        func texts(_ v: NSView) -> [String] {
+            [v.accessibilityLabel(), v.toolTip, (v as? NSButton)?.title, (v as? NSTextField)?.stringValue, (v as? NSTextField)?.placeholderString].compactMap { $0 }.filter { !$0.isEmpty } + v.subviews.flatMap(texts)
+        }
+        func picture(_ v: NSView, _ name: String) {
+            pump(0.5)
+            guard let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { check("captura \(name)", false); return }
+            v.cacheDisplay(in: v.bounds, to: b); try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/\(name).png"))
+        }
+        for k in ["LC_ALL", "LC_CTYPE", "LANG"] { unsetenv(k) }
+        let common = "working-directory = \(home)/tienda\ncursor-style-blink = false\nconfirm-close-surface = false\ncommand-cards = true\n"
+        app.reload(Config.parse(common)); app.startHistory(); app.perform("new_window"); NSApp.activate()
+        wait("el shell muestra el prompt") { shows("~/tienda") || shows("tienda %") }
+
+        // Menús y lo que pone macOS
+        let menu = NSApp.mainMenu!
+        check("los menús principales", menu.items.map(\.title) == ["antTerm", "File", "Edit", "View", "Panes", "Window"]); clean("menús", titles(menu))
+        check("las pestañas siguen debajo del panel Git", menu.items[3].submenu!.items.map(\.title).suffix(7).prefix(2) == ["Git panel", "Tabs"])
+        check("los botones de macOS", Bundle(for: NSApplication.self).localizedString(forKey: "Cancel", value: nil, table: "Common") == "Cancel" && NSSavePanel().prompt == "Save")
+        // Solo los nuestros: macOS añade los suyos más tarde.
+        func own(_ m: NSMenu) -> [String] { m.items.flatMap { ($0.representedObject is String || $0.hasSubmenu ? [$0.title] : []) + ($0.submenu.map(own) ?? []) } }
+        let before = own(menu); unsetenv("ANTTERM_LANGUAGE"); try? FileManager.default.createDirectory(atPath: home + "/ajustes", withIntermediateDirectories: true)
+        try? "language = es\n".write(toFile: home + "/ajustes/config", atomically: true, encoding: .utf8); app.reload()
+        check("recargar con otro idioma no mezcla los menús", own(NSApp.mainMenu!) == before); app.reload(Config.parse(common))
+        clean("menú del terminal", titles(AppDelegate.contextMenu(app.config, card: [], file: [])))
+
+        // El idioma de la app no llega al shell
+        let region = Command.run("/usr/bin/defaults", ["read", "-g", "AppleLocale"], in: "/").line.split(separator: "@").first ?? "", lang = "\(region).UTF-8"
+        run("echo L:$LANG:"); wait("LANG sale de los ajustes del sistema") { shows("L:" + (access("/usr/share/locale/" + lang, R_OK) == 0 ? lang : "en_US.UTF-8") + ":") }
+
+        // Pestañas y grupos, con la barra más estrecha
+        app.reload(Config.parse(common + "tab-position = left\ntab-bar-width = 120\n")); app.perform("new_window"); pump(0.5)
+        app.perform("new_tab"); pump(0.5); win.rename(ctl, "server"); win.setPinned(ctl, true)
+        app.perform("new_tab"); pump(0.5); win.newGroup(ctl); pump(0.2); win.window?.makeFirstResponder(view)
+        check("el grupo nace en inglés", win.groups.map(\.name) == ["Group"])
+        clean("barra de pestañas", texts(win.bar))
+        let event = NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        func menus(_ v: NSView) -> [String] { (v.menu(for: event).map(titles) ?? []) + v.subviews.flatMap(menus) }
+        clean("menús de la barra", menus(win.bar)); barShot("en-barra")
+        run("echo hello; false"); wait("tarjeta con error") { layout().frames.count == 2 }
+        run("sleep 9"); pump(0.5); key("\u{3}", 8, .control); wait("tarjeta interrumpida") { header(done().last!.card).contains("Interrupted") }
+        app.perform("start_search"); pump(0.2); clean("ventana", texts(win.content)); view.endSearch(); windowShot("en-tarjetas")
+
+        // Tareas e histórico
+        try? "hello: ## Says hello\n\t@echo hi\n".write(toFile: home + "/tienda/Makefile", atomically: true, encoding: .utf8)
+        app.perform("show_tasks"); let tasks = app.tasks!; wait("lista de tareas") { !tasks.model.rows.isEmpty }
+        clean("ventana de tareas", [tasks.window!.title]); picture(tasks.window!.contentView!, "en-tareas")
+        try? FileManager.default.removeItem(atPath: home + "/tienda/Makefile"); tasks.model.load(home + "/tienda"); wait("sin tareas") { tasks.model.isEmpty }
+        picture(tasks.window!.contentView!, "en-tareas-vacio"); tasks.window!.close()
+        app.perform("show_history")
+        if let h = app.history {
+            clean("ventana de histórico", [h.window!.title]); picture(h.window!.contentView!, "en-historico-vacio")
+            h.window!.close(); win.window?.makeKeyAndOrderFront(nil); app.perform("new_split:right"); pump(0.5); win.remove(ctl); app.perform("show_history"); wait("una cerrada") { !h.model.days.isEmpty }
+            clean("lista del histórico", h.model.days.flatMap { [$0.label] + $0.rows.map(\.detail) }); picture(h.window!.contentView!, "en-historico"); h.askClear(); wait("pregunta al vaciar") { h.window!.attachedSheet != nil }
+            if let sheet = h.window!.attachedSheet { clean("pregunta al vaciar", texts(sheet.contentView!)); picture(sheet.contentView!, "en-pregunta"); h.window!.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+            h.window!.close()
+        } else { check("histórico", false) }
+
+        // Panel Git: sus secciones, a lo ancho y a lo estrecho
+        let work = home + "/shop", fake = home + "/gh"
+        for (k, v) in ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "Ana", "GIT_AUTHOR_EMAIL": "a@example.com", "GIT_COMMITTER_NAME": "Ana", "GIT_COMMITTER_EMAIL": "a@example.com"] { setenv(k, v, 1) }
+        let r = Command.run("/bin/sh", ["-c", """
+        git init -q -b main && git remote add origin https://github.com/ana/shop.git
+        c() { echo "$1" >> "$2"; git add -A; GIT_AUTHOR_DATE="$3" GIT_COMMITTER_DATE="$3" git commit -qm "$1"; }
+        c 'First version' a.txt '2026-01-10T10:00:00Z'; git switch -qc _cart_; c 'Add cart' b.txt '2026-12-20T10:00:00Z'; c 'Add totals' b.txt "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        git switch -q main; c 'Fix price' c.txt '2026-12-21T10:00:00Z'; git switch -q _cart_
+        echo x >> b.txt; git add b.txt; echo y >> a.txt; echo z > '*new*.txt'
+        """], in: { try? FileManager.default.createDirectory(atPath: work, withIntermediateDirectories: true); return work }()); check("repositorio \(r.err)", r.ok)
+        try? """
+        #!/bin/sh
+        echo '{"number":12,"title":"Cart","state":"OPEN","url":"https://github.com/ana/shop/pull/12","isDraft":true,"baseRefName":"main","reviewDecision":"CHANGES_REQUESTED","statusCheckRollup":[{"conclusion":"SUCCESS","status":"COMPLETED"},{"conclusion":"FAILURE","status":"COMPLETED"},{"status":"IN_PROGRESS"}]}'
+        """.write(toFile: fake, atomically: true, encoding: .utf8); chmod(fake, 0o755)
+        let none = fake + "-sin-pr"; try? "#!/bin/sh\necho 'no pull requests found for branch' >&2; exit 1\n".write(toFile: none, atomically: true, encoding: .utf8); chmod(none, 0o755)
+        let realGH = GitHubCLI.path; defer { GitHubCLI.path = realGH }
+        for (name, width) in [("ancho", 460), ("estrecho", 280)] {
+            app.reload(Config.parse(common + "git-panel-width = \(width)\n")); app.perform("new_window"); pump(0.5)
+            var f = win.window!.frame; f.size.width = 1200; f.size.height = 760; win.window!.setFrame(f, display: true)
+            GitHubCLI.path = nil
+            run("cd ~/shop"); let g = ctl.git; wait("panel \(name)") { ctl.root.isSideVisible && g.snap.branch == "_cart_" && !g.rows.isEmpty }
+            check("a su ancho", ctl.root.side.frame.width == CGFloat(width))
+            g.selection = Set(g.snap.commits.prefix(1).map(\.id)); panelShot("en-git-grafo-\(name)"); g.selection = []
+            g.tab = .changes; panelShot("en-git-cambios-\(name)")
+            g.tab = .pr; panelShot("en-git-pr-sin-gh-\(name)")
+            GitHubCLI.path = fake; g.reloadPR(); wait("PR") { if case .found = g.pr { return true }; return false }; panelShot("en-git-pr-\(name)")
+            GitHubCLI.path = none; g.reloadPR(); wait("sin PR") { g.pr == .none }; panelShot("en-git-pr-nueva-\(name)")
+        }
+        let g = ctl.git
+        _ = Command.run("/bin/sh", ["-c", "git reset -q --hard; git clean -qfd; git switch -qc clash main; echo other > b.txt; git add -A; git commit -qm Clash; git switch -q _cart_; git cherry-pick clash"], in: work)
+        g.tab = .changes; g.refresh(); wait("conflicto") { g.snap.conflicts == 1 }; panelShot("en-git-conflicto")
+        g.resolve(.abort); wait("pregunta al abortar") { win.window!.attachedSheet != nil }
+        if let sheet = win.window!.attachedSheet { clean("pregunta al abortar", texts(sheet.contentView!)); win.window!.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+        clean("problemas de configuración", { app.reload(Config.parse(common + "font-size = x\nfont-family = Nofont\n")); return app.problems }())
+        app.reload(Config.parse(common)); app.perform("new_window"); pump(0.5); run("cd ~"); wait("fuera del repositorio") { ctl.git.repo == nil }
+        if !ctl.root.isSideVisible { app.perform("toggle_git_panel") }; panelShot("en-git-sin-repo")
     }
 
     // MARK: Tareas del proyecto

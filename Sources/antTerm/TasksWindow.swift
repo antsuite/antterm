@@ -71,7 +71,7 @@ final class TasksWindowController: NSWindowController {
     func show(over c: TerminalWindowController, pane: TerminalView, directory: String) {
         guard let w = window else { return }
         origin = c; self.pane = pane
-        w.title = "Tareas de " + (directory as NSString).abbreviatingWithTildeInPath
+        w.title = tr("tasks.title", ["folder": (directory as NSString).abbreviatingWithTildeInPath])
         if !w.isVisible, let f = c.window?.frame {
             // Centrada sobre su ventana, algo más arriba, sin salirse de la pantalla.
             var at = NSPoint(x: f.midX - w.frame.width / 2, y: f.midY - w.frame.height / 2 + f.height * 0.1)
@@ -115,17 +115,17 @@ struct TasksView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Buscar una tarea", text: $m.query).textFieldStyle(.plain).focused($searching).accessibilityLabel("Buscar una tarea")
+                TextField(tr("tasks.search"), text: $m.query).textFieldStyle(.plain).focused($searching).accessibilityLabel(tr("tasks.search"))
             }.padding(.horizontal, 12).frame(height: 38)
             Divider()
             if m.rows.isEmpty { message } else { list }
             Divider()
             HStack(spacing: 8) {
                 Text(m.current?.text ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled).accessibilityLabel("Comando")
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled).accessibilityLabel(tr("tasks.command"))
                 Spacer(minLength: 8)
-                Button("En otra pestaña") { m.run(newTab: true) }.help("⌘↩").disabled(m.current == nil)
-                Button(m.current?.needsArguments == true ? "Escribir" : "Ejecutar") { m.run(newTab: false) }.help("↩").buttonStyle(.borderedProminent).disabled(m.current == nil)
+                Button(tr("tasks.other_tab")) { m.run(newTab: true) }.help("⌘↩").disabled(m.current == nil)
+                Button(m.current?.needsArguments == true ? tr("tasks.type") : tr("tasks.run")) { m.run(newTab: false) }.help("↩").buttonStyle(.borderedProminent).disabled(m.current == nil)
             }.padding(10)
         }
         .font(.system(size: 13))
@@ -135,9 +135,9 @@ struct TasksView: View {
     }
     private var message: some View {
         VStack(spacing: 6) {
-            Text(m.isLoading ? "Buscando…" : m.isEmpty ? "No hay tareas en esta carpeta" : "Nada coincide con la búsqueda")
+            Text(m.isLoading ? tr("common.searching") : m.isEmpty ? tr("tasks.none") : tr("common.nothing_matches"))
             if m.isEmpty {
-                Text("Se buscan en package.json, Makefile, justfile, Taskfile.yml, Cargo.toml, go.mod, Package.swift y composer.json.")
+                Text(tr("tasks.sources"))
                     .font(.system(size: 11)).multilineTextAlignment(.center)
             }
         }

@@ -185,7 +185,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     func newGroup(_ t: TerminalTab, adding other: TerminalTab? = nil) {
         guard !byRepository, tabs.contains(where: { $0 === t }) else { return }
         let taken = Set(tabs.compactMap(\.group))
-        let name = (1...).lazy.map { $0 == 1 ? "Grupo" : "Grupo \($0)" }.first { !taken.contains($0) }!
+        let name = (1...).lazy.map { $0 == 1 ? tr("tabs.default_group") : tr("tabs.default_group_number", ["number": $0]) }.first { !taken.contains($0) }!
         setGroup(t, name)
         if let other { setGroup(other, name) }
         bar.beginRename(group: name)
@@ -232,8 +232,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         let own = tabs.filter { $0.key == key }, busy = own.flatMap(\.busyPanes).first { $0.config.confirmClose }, pinned = own.contains(where: \.pinned)
         guard let g = groups.first(where: { $0.key == key }) else { return }
         guard pinned || busy != nil else { remove(own); return }
-        ask(own.count == 1 ? "¿Cerrar la pestaña de «\(g.name)»?" : "¿Cerrar las \(own.count) pestañas de «\(g.name)»?",
-            [pinned ? "Las fijadas dejarán de abrirse al iniciar antTerm." : nil, busy.map(Self.running)].compactMap { $0 }.joined(separator: "\n")) { [weak self] in
+        ask(tr("tabs.close_group", ["name": g.name, "n": own.count]),
+            [pinned ? tr("tabs.pins_will_stop") : nil, busy.map(Self.running)].compactMap { $0 }.joined(separator: "\n")) { [weak self] in
             guard let self else { return }
             self.remove(self.tabs.filter { t in own.contains { $0 === t } })
         }
@@ -277,19 +277,19 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     func requestClose(_ t: TerminalTab) {
         let busy = t.busyPanes.first { $0.config.confirmClose }
         guard t.pinned || busy != nil else { remove(t); return }
-        ask(t.pinned ? "¿Cerrar la pestaña fijada «\(t.title)»?" : "¿Cerrar?",
-            [t.pinned ? "Dejará de abrirse al iniciar antTerm." : nil, busy.map(Self.running)].compactMap { $0 }.joined(separator: "\n")) { [weak self] in self?.remove(t) }
+        ask(t.pinned ? tr("tabs.close_pinned", ["title": t.title]) : tr("tabs.close"),
+            [t.pinned ? tr("tabs.pin_will_stop") : nil, busy.map(Self.running)].compactMap { $0 }.joined(separator: "\n")) { [weak self] in self?.remove(t) }
     }
-    private static func running(_ v: TerminalView) -> String { "«\(v.session.foregroundName ?? "Un proceso")» sigue en ejecución y se terminará." }
+    private static func running(_ v: TerminalView) -> String { tr("tabs.still_running", ["name": v.session.foregroundName ?? tr("tabs.some_process")]) }
     func confirm(_ busy: [TerminalView], _ go: @escaping () -> Void) {
         guard let v = busy.first(where: { $0.config.confirmClose }) else { go(); return }
-        ask("¿Cerrar?", Self.running(v), go)
+        ask(tr("tabs.close"), Self.running(v), go)
     }
     private func ask(_ title: String, _ text: String, _ go: @escaping () -> Void) {
         guard let w = window else { return }
         let a = NSAlert()
         a.messageText = title; a.informativeText = text
-        a.addButton(withTitle: "Cerrar"); a.addButton(withTitle: "Cancelar")
+        a.addButton(withTitle: tr("common.close")); a.addButton(withTitle: tr("common.cancel"))
         a.beginSheetModal(for: w) { if $0 == .alertFirstButtonReturn { go() } }
     }
     var busyPanes: [TerminalView] { tabs.flatMap(\.busyPanes) }

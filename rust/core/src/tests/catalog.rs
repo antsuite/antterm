@@ -103,3 +103,104 @@ fn code_and_catalog_match() {
         assert!(unused.is_empty(), "nadie las usa: {unused:?}")
     }
 }
+/// Palabras del catálogo español que no salen en el inglés.
+fn spanish_words() -> BTreeSet<String> {
+    let words = |s: &str| entries(s).values().flat_map(|v| split_words(v)).collect::<BTreeSet<_>>();
+    let [es, en] = SOURCES.map(words);
+    es.difference(&en).cloned().collect()
+}
+fn split_words(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() > 3).map(str::to_lowercase).collect()
+}
+/// Los literales de un código Swift con su línea, también los que van dentro de `\(…)`. No entiende los comentarios de bloque.
+fn literals(source: &str) -> Vec<(usize, String)> {
+    let (mut out, mut line) = (Vec::new(), 1);
+    // Un literal abierto, o un `\(` con sus paréntesis pendientes.
+    let (mut open, mut depth): (Vec<(usize, String)>, Vec<usize>) = (Vec::new(), Vec::new());
+    let mut c = source.chars().peekable();
+    while let Some(x) = c.next() {
+        line += (x == '\n') as usize;
+        if open.len() > depth.len() {
+            match (x, c.peek()) {
+                ('\\', Some('(')) => {
+                    c.next();
+                    depth.push(1)
+                }
+                ('\\', _) => {
+                    c.next();
+                    open.last_mut().unwrap().1.push(' ')
+                }
+                ('"', _) => out.push(open.pop().unwrap()),
+                _ => open.last_mut().unwrap().1.push(x),
+            }
+            continue;
+        }
+        match (x, c.peek()) {
+            ('/', Some('/')) => while c.next_if(|x| *x != '\n').is_some() {},
+            ('"', _) => open.push((line, String::new())),
+            ('(', _) => depth.iter_mut().last().into_iter().for_each(|d| *d += 1),
+            (')', _) if !depth.is_empty() => {
+                *depth.last_mut().unwrap() -= 1;
+                if depth.last() == Some(&0) {
+                    depth.pop();
+                    open.last_mut().unwrap().1.push(' ')
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(open.is_empty() && depth.is_empty(), "literal sin cerrar");
+    out
+}
+#[test]
+fn reads_swift_literals() {
+    let found = |s| literals(s).into_iter().map(|(_, s)| s).collect::<Vec<_>>();
+    assert_eq!(found(r#"a("uno \(n > 1 ? "dos" : f("tres")) \"x\" fin", "") // "no""#), ["dos", "tres", "uno    x  fin", ""]);
+    assert_eq!(literals("\n\"\"\"\nhola\n\"\"\""), [(2, "".into()), (2, "\nhola\n".into()), (4, "".into())]);
+}
+/// Los textos de la app de Mac están en el catálogo y no en el código.
+#[test]
+fn swift_has_no_loose_texts() {
+    let Some(root) = std::env::var_os("ANT_ROOT") else { return };
+    let (spanish, mut files, mut loose) = (spanish_words(), Vec::new(), Vec::new());
+    sources(&Path::new(&root).join("Sources"), &mut files);
+    // La prueba de humo habla en español; `print` y `NSLog` no los ve quien usa la app.
+    for file in files.iter().filter(|f| f.extension().unwrap() == "swift" && !f.ends_with("SmokeTest.swift")) {
+        let source = std::fs::read_to_string(file).unwrap();
+        for (n, text) in literals(&source) {
+            let internal = ["NSLog(", "print(\"AVISO"].iter().any(|x| source.lines().nth(n - 1).unwrap().contains(x));
+            if !internal && (text.contains(|c| "áéíóúñ¿¡«»".contains(c)) || split_words(&text).iter().any(|w| spanish.contains(w))) {
+                loose.push(format!("{}:{n}: {text}", file.display()))
+            }
+        }
+    }
+    assert!(loose.is_empty(), "textos fuera del catálogo:\n{}", loose.join("\n"))
+}
+/// Cada `tr` da las variables que pide su texto.
+#[test]
+fn swift_gives_every_variable() {
+    let Some(root) = std::env::var_os("ANT_ROOT") else { return };
+    let (en, mut files, mut count) = (entries(SOURCES[1]), Vec::new(), 0);
+    sources(&Path::new(&root).join("Sources"), &mut files);
+    for file in files.iter().filter(|f| f.extension().unwrap() == "swift") {
+        let source = std::fs::read_to_string(file).unwrap();
+        for (i, start) in source.match_indices("tr(\"") {
+            let (key, rest) = source[i + start.len()..].split_once('"').unwrap();
+            let Some(text) = en.get(key).or(en.get(&format!("{key}.other"))) else { continue };
+            let mut depth = 1;
+            let end = rest.find(|c| {
+                depth += (c == '(') as i32 - (c == ')') as i32;
+                depth == 0
+            });
+            let args = &rest[..end.unwrap()];
+            let given: BTreeSet<&str> = args.match_indices("\":").filter_map(|(i, _)| args[..i].rsplit_once('"')).map(|x| x.1).collect();
+            let mut asked: BTreeSet<&str> = text.split('{').skip(1).filter_map(|x| x.split_once('}')).map(|x| x.0).collect();
+            if en.contains_key(&format!("{key}.other")) {
+                asked.insert("n");
+            }
+            assert_eq!(given, asked, "{key} en {}", file.display());
+            count += 1
+        }
+    }
+    assert!(count > 250, "solo {count} llamadas")
+}

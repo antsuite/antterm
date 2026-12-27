@@ -11,7 +11,6 @@ Lo que entra en `es.txt` y `en.txt`. El español es el de hoy, letra por letra, 
 | `common.dismiss` | Cerrar aviso | Dismiss |
 | `common.nothing_matches` | Nada coincide con la búsqueda | Nothing matches the search |
 | `common.searching` | Buscando… | Searching… |
-| `common.quoted` | «{name}» | “{name}” |
 
 ## Aplicación
 
@@ -164,6 +163,8 @@ Lo que entra en `es.txt` y `en.txt`. El español es el de hoy, letra por letra, 
 | `history.reopen` | Reabrir | Reopen |
 | `history.pinned` | Fijada | Pinned |
 | `history.preview` | Vista previa | Preview |
+| `history.panes.one` | 1 panel | 1 pane |
+| `history.panes.other` | {n} paneles | {n} panes |
 | `tasks.title` | Tareas de {folder} | Tasks in {folder} |
 | `tasks.search` | Buscar una tarea | Search for a task |
 | `tasks.command` | Comando | Command |
@@ -300,7 +301,7 @@ De la fase 1 se reutilizan `cards.copy_command`, `cards.copy_output` y `cards.re
 | `git.in_progress_conflicts` | {operation} en curso · {count} en conflicto | {operation} in progress · {count} in conflict |
 | `git.continue` | Continuar | Continue |
 | `git.skip` | Omitir | Skip |
-| `git.branched_from` | Sale de | Branched from |
+| `git.branched_from` | Sale de | From |
 | `git.detect_base` | Detectar automáticamente | Detect automatically |
 | `git.at_commit` | en {commit} | at {commit} |
 | `git.update` | Poner al día | Update |

@@ -88,11 +88,11 @@ final class TabBar: NSView, NSTextFieldDelegate {
     weak var owner: TerminalWindowController?
     var position = TabPosition.top { didSet { offset = 0; reload() } }
     private var items: [TabItem] = [], headers: [GroupHeader] = []
-    private let heading = NSTextField(labelWithString: "FIJADAS"), line = NSView(), list = FlippedView()
+    private let heading = NSTextField(labelWithString: tr("tabs.pinned_heading")), line = NSView(), list = FlippedView()
     private lazy var add: NSButton = {
-        let b = NSButton(title: "Nueva pestaña", image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil)!, target: self, action: #selector(newTab))
+        let b = NSButton(title: tr("menu.new_tab"), image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil)!, target: self, action: #selector(newTab))
         b.isBordered = false; b.font = .systemFont(ofSize: 12); b.contentTintColor = .secondaryLabelColor
-        b.setAccessibilityLabel("Nueva pestaña"); b.toolTip = "Nueva pestaña"
+        b.setAccessibilityLabel(tr("menu.new_tab")); b.toolTip = tr("menu.new_tab")
         return b
     }()
     private var offset: CGFloat = 0, length: CGFloat = 0
@@ -121,7 +121,7 @@ final class TabBar: NSView, NSTextFieldDelegate {
         marker.wantsLayer = true; marker.isHidden = true
         addSubview(list)
         [heading, line, add].forEach(list.addSubview)
-        setAccessibilityElement(true); setAccessibilityRole(.tabGroup); setAccessibilityLabel("Pestañas")
+        setAccessibilityElement(true); setAccessibilityRole(.tabGroup); setAccessibilityLabel(tr("menu.tabs"))
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -292,8 +292,8 @@ final class TabBar: NSView, NSTextFieldDelegate {
     }
     fileprivate func menu(for t: TerminalTab) -> NSMenu {
         let m = NSMenu()
-        m.addItem(BlockItem("Renombrar…") { [weak self] in self?.beginRename(t) })
-        let colors = NSMenu(), c = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
+        m.addItem(BlockItem(tr("tabs.rename")) { [weak self] in self?.beginRename(t) })
+        let colors = NSMenu(), c = NSMenuItem(title: tr("tabs.color"), action: nil, keyEquivalent: "")
         for k in TabColor.all {
             let i = BlockItem(k.label) { [weak self] in self?.owner?.setColor(t, k) }
             let rgb = theme.color(k)
@@ -301,35 +301,35 @@ final class TabBar: NSView, NSTextFieldDelegate {
             i.state = t.color == k ? .on : .off; colors.addItem(i)
         }
         colors.addItem(.separator())
-        let none = BlockItem("Ninguno") { [weak self] in self?.owner?.setColor(t, nil) }
+        let none = BlockItem(tr("tabs.no_color")) { [weak self] in self?.owner?.setColor(t, nil) }
         none.state = t.color == nil ? .on : .off; colors.addItem(none)
         c.submenu = colors; m.addItem(c)
         if let owner, !owner.byRepository {
-            let groups = NSMenu(), g = NSMenuItem(title: "Mover a grupo", action: nil, keyEquivalent: "")
+            let groups = NSMenu(), g = NSMenuItem(title: tr("tabs.move_to_group"), action: nil, keyEquivalent: "")
             for o in owner.groups {
                 let i = BlockItem(o.name) { [weak self] in self?.owner?.setGroup(t, o.key) }
                 i.state = t.group == o.key ? .on : .off; groups.addItem(i)
             }
             if groups.numberOfItems > 0 { groups.addItem(.separator()) }
-            groups.addItem(BlockItem("Nuevo grupo…") { [weak self] in self?.owner?.newGroup(t) })
-            if t.group != nil { groups.addItem(BlockItem("Sacar del grupo") { [weak self] in self?.owner?.setGroup(t, nil) }) }
+            groups.addItem(BlockItem(tr("tabs.new_group")) { [weak self] in self?.owner?.newGroup(t) })
+            if t.group != nil { groups.addItem(BlockItem(tr("tabs.leave_group")) { [weak self] in self?.owner?.setGroup(t, nil) }) }
             g.submenu = groups; m.addItem(g)
         }
-        m.addItem(BlockItem(t.pinned ? "Soltar pestaña" : "Fijar pestaña") { [weak self] in self?.owner?.setPinned(t, !t.pinned) })
+        m.addItem(BlockItem(t.pinned ? tr("tabs.unpin") : tr("tabs.pin")) { [weak self] in self?.owner?.setPinned(t, !t.pinned) })
         m.addItem(.separator())
-        m.addItem(BlockItem("Cerrar pestaña") { [weak self] in self?.owner?.requestClose(t) })
+        m.addItem(BlockItem(tr("menu.close_tab")) { [weak self] in self?.owner?.requestClose(t) })
         return m
     }
     fileprivate func menu(forGroup key: String) -> NSMenu? {
         guard let owner, let g = owner.groups.first(where: { $0.key == key }) else { return nil }
         let m = NSMenu()
-        m.addItem(BlockItem(g.folded ? "Desplegar" : "Plegar") { [weak self] in self?.owner?.toggleFold(key) })
+        m.addItem(BlockItem(g.folded ? tr("tabs.unfold") : tr("tabs.fold")) { [weak self] in self?.owner?.toggleFold(key) })
         if !owner.byRepository {
-            m.addItem(BlockItem("Renombrar…") { [weak self] in self?.beginRename(group: key) })
-            m.addItem(BlockItem("Deshacer grupo") { [weak self] in self?.owner?.ungroup(key) })
+            m.addItem(BlockItem(tr("tabs.rename")) { [weak self] in self?.beginRename(group: key) })
+            m.addItem(BlockItem(tr("tabs.ungroup")) { [weak self] in self?.owner?.ungroup(key) })
         }
         m.addItem(.separator())
-        m.addItem(BlockItem("Cerrar sus pestañas") { [weak self] in self?.owner?.closeGroup(key) })
+        m.addItem(BlockItem(tr("tabs.close_all")) { [weak self] in self?.owner?.closeGroup(key) })
         return m
     }
 
@@ -339,13 +339,13 @@ final class TabBar: NSView, NSTextFieldDelegate {
         endRename(save: true)
         guard let owner, owner.tabs.contains(where: { $0 === t }) else { return }
         renaming = t
-        edit(t.name ?? "", placeholder: t.automaticTitle, label: "Nombre de la pestaña")
+        edit(t.name ?? "", placeholder: t.automaticTitle, label: tr("tabs.name"))
     }
     func beginRename(group key: String) {
         endRename(save: true)
         guard let owner, !owner.byRepository, owner.groups.contains(where: { $0.key == key }) else { return }
         renamingGroup = key
-        edit(key, placeholder: key, label: "Nombre del grupo")
+        edit(key, placeholder: key, label: tr("tabs.group_name"))
     }
     private func edit(_ text: String, placeholder: String, label: String) {
         reload()
@@ -455,7 +455,7 @@ private final class GroupHeader: Draggable {
         count.stringValue = g.folded ? "\(g.count)" : ""; count.isHidden = !g.folded || renaming
         show(renaming ? nil : g.mark, in: mark)
         arrow.image = symbol(g.folded ? "chevron.right" : "chevron.down", 9, .semibold); arrow.isHidden = renaming
-        setAccessibilityLabel("Grupo \(g.name), \(g.count) \(g.count == 1 ? "pestaña" : "pestañas")" + (g.mark.map { ", " + $0.label } ?? ""))
+        setAccessibilityLabel(tr("tabs.group_label", ["name": g.name, "n": g.count]) + (g.mark.map { ", " + $0.label } ?? ""))
         setAccessibilityValue(g.folded ? 0 : 1); setAccessibilityDisclosed(!g.folded)
         needsLayout = true
     }
@@ -501,7 +501,7 @@ private final class TabItem: Draggable {
         pin.image = symbol("pin.fill", 10); branch.image = symbol("arrow.triangle.branch", 9)
         close.image = symbol("xmark", 9, .medium)
         close.isBordered = false; close.imagePosition = .imageOnly; close.target = self; close.action = #selector(closeTab)
-        close.toolTip = "Cerrar pestaña"
+        close.toolTip = tr("menu.close_tab")
         mark.font = .systemFont(ofSize: 12, weight: .bold); mark.alignment = .center
         [label, detail, branch, pin, close, mark].forEach(addSubview)
         setAccessibilityElement(true); setAccessibilityRole(.radioButton)
@@ -525,9 +525,9 @@ private final class TabItem: Draggable {
         detail.isHidden = !vertical || about.isEmpty; branch.isHidden = detail.isHidden || !isBranch
         pin.isHidden = !t.pinned || label.isHidden; close.isHidden = t.pinned || label.isHidden
         show(label.isHidden ? nil : t.mark, in: mark)
-        setAccessibilityLabel([t.title, about.isEmpty ? nil : (isBranch ? "rama " : "") + about, t.mark?.label, t.pinned ? "fijada" : nil, t.color?.label.lowercased()].compactMap { $0 }.joined(separator: ", "))
+        setAccessibilityLabel([t.title, about.isEmpty ? nil : isBranch ? tr("tabs.branch_label", ["name": about]) : about, t.mark?.label, t.pinned ? tr("tabs.pinned_label") : nil, t.color?.label.lowercased()].compactMap { $0 }.joined(separator: ", "))
         setAccessibilityValue(selected ? 1 : 0)
-        close.setAccessibilityLabel("Cerrar pestaña \(t.title)")
+        close.setAccessibilityLabel(tr("tabs.close_label", ["title": t.title]))
         needsLayout = true; needsDisplay = true
     }
     override func layout() {

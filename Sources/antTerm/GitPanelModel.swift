@@ -1,10 +1,11 @@
 import AppKit
 import GitKit
 import SwiftUI
+import TerminalCore
 
 /// Estado del panel Git. Todo se publica en el hilo principal; Git corre en una cola serie.
 final class GitPanelModel: ObservableObject {
-    enum Tab: String, CaseIterable { case graph = "Grafo", changes = "Cambios", pr = "PR" }
+    enum Tab { case graph, changes, pr }
     enum PRState: Equatable { case unknown, loading, none, found(PullRequest), failed(String) }
     struct Notice: Equatable { var text: String, isError: Bool }
 
@@ -87,7 +88,7 @@ final class GitPanelModel: ObservableObject {
                 self.refreshing = false; self.lastRefresh = CACurrentMediaTime(); self.lastDuration = spent
                 if repo === self.repo {
                     if let s { if s != self.snap { self.snap = s; self.rows = rows; self.selection.formIntersection(s.commits.map(\.id)) } }
-                    else { self.notice = Notice(text: "No se pudo leer el repositorio.", isError: true) }
+                    else { self.notice = Notice(text: tr("git.unreadable"), isError: true) }
                     self.loadPR()
                 }
                 if self.refreshAgain || repo !== self.repo { self.refreshAgain = false; self.refresh() }
@@ -120,13 +121,13 @@ final class GitPanelModel: ObservableObject {
 
     // MARK: Cambios y commits
 
-    func stage(_ c: [FileChange]) { run("Preparando…") { $0.stage(c) } }
-    func stageAll() { run("Preparando…") { $0.stageAll() } }
-    func unstage(_ c: [FileChange]) { let h = snap.head != nil; run("Quitando…") { $0.unstage(c, hasHead: h) } }
+    func stage(_ c: [FileChange]) { run(tr("git.staging")) { $0.stage(c) } }
+    func stageAll() { run(tr("git.staging")) { $0.stageAll() } }
+    func unstage(_ c: [FileChange]) { let h = snap.head != nil; run(tr("git.unstaging")) { $0.unstage(c, hasHead: h) } }
     func discard(_ c: FileChange) {
-        confirm(c.isUntracked ? "¿Mover «\(c.path)» a la Papelera?" : "¿Descartar los cambios de «\(c.path)»?",
-                c.isUntracked ? "Git no guarda copia de este archivo." : "Se perderán los cambios sin preparar. No se puede deshacer.", "Descartar") { [weak self] in
-            self?.run("Descartando…") { $0.discard(c) }
+        confirm(c.isUntracked ? tr("git.trash_title", ["path": c.path]) : tr("git.discard_title", ["path": c.path]),
+                c.isUntracked ? tr("git.trash_text") : tr("git.discard_text"), tr("git.discard")) { [weak self] in
+            self?.run(tr("git.discarding")) { $0.discard(c) }
         }
     }
     var canCommit: Bool {
@@ -135,7 +136,7 @@ final class GitPanelModel: ObservableObject {
     func commit(push: Bool = false) {
         guard canCommit else { return }
         let m = message, a = amend
-        run("Creando commit…", done: "Commit creado.", { $0.commit(m, amend: a) }) { [weak self] r in
+        run(tr("git.committing"), done: tr("git.committed"), { $0.commit(m, amend: a) }) { [weak self] r in
             guard r.ok, let self else { return }
             messageBeforeAmend = ""; amend = false; message = ""
             if push { self.push() }
@@ -152,28 +153,28 @@ final class GitPanelModel: ObservableObject {
         } else { message = messageBeforeAmend }
     }
     func undoCommit() {
-        confirm("¿Deshacer el último commit?", "Sus cambios quedarán preparados para volver a confirmarlos." + (snap.isPublished && snap.ahead == 0 ? "\n\nYa está publicado: después tendrás que forzar el push." : ""), "Deshacer") { [weak self] in
-            self?.run("Deshaciendo…", done: "Commit deshecho; los cambios siguen preparados.") { $0.undoCommit() }
+        confirm(tr("git.undo_title"), tr("git.undo_text") + (snap.isPublished && snap.ahead == 0 ? "\n\n" + tr("git.undo_published") : ""), tr("git.undo")) { [weak self] in
+            self?.run(tr("git.undoing"), done: tr("git.undone")) { $0.undoCommit() }
         }
     }
-    func stash() { run("Guardando en stash…", done: "Cambios guardados en el stash.") { $0.stash() } }
-    func stashPop() { run("Recuperando stash…") { $0.stashPop() } }
+    func stash() { run(tr("git.stashing"), done: tr("git.stashed")) { $0.stash() } }
+    func stashPop() { run(tr("git.popping")) { $0.stashPop() } }
 
     // MARK: Remoto
 
-    func fetch() { run("Descargando…", done: "Actualizado con el remoto.") { $0.fetch() } }
-    func pull(_ m: Repository.PullMode = .ffOnly) { run("Integrando cambios…", done: "Rama actualizada.") { $0.pull(m) } }
+    func fetch() { run(tr("git.fetching"), done: tr("git.fetched")) { $0.fetch() } }
+    func pull(_ m: Repository.PullMode = .ffOnly) { run(tr("git.pulling"), done: tr("git.pulled")) { $0.pull(m) } }
     func push() {
-        run("Publicando…", done: "Rama publicada.", { r in
+        run(tr("git.pushing"), done: tr("git.pushed"), { r in
             // Relee: puede venir justo después de un commit.
-            guard let s = r.snapshot(limit: 1) else { return CommandResult(status: 1, out: Data(), err: "No se pudo leer el repositorio.") }
+            guard let s = r.snapshot(limit: 1) else { return CommandResult(status: 1, out: Data(), err: tr("git.unreadable")) }
             return r.push(s)
         }) { [weak self] _ in self?.reloadPR() }
     }
     func forcePush() {
         let s = snap
-        confirm("¿Forzar el push de «\(s.branch ?? "")»?", "Reescribe la rama remota. Se usa --force-with-lease: se rechazará si alguien ha publicado cambios que no tienes.", "Forzar push") { [weak self] in
-            self?.run("Publicando…", done: "Rama publicada.") { $0.push(s, forceWithLease: true) }
+        confirm(tr("git.force_title", ["branch": s.branch ?? ""]), tr("git.force_text"), tr("git.force")) { [weak self] in
+            self?.run(tr("git.pushing"), done: tr("git.pushed")) { $0.push(s, forceWithLease: true) }
         }
     }
 
@@ -186,41 +187,41 @@ final class GitPanelModel: ObservableObject {
     }
     func switchTo(_ b: Branch) {
         let locals = Set(snap.branches.filter { !$0.isRemote }.map(\.name))
-        run("Cambiando de rama…") { $0.switchTo(b, locals: locals) }
+        run(tr("git.switching")) { $0.switchTo(b, locals: locals) }
     }
     func newBranch(at c: Commit? = nil) {
-        ask("Nueva rama", c.map { "Desde \($0.short) — \($0.subject)" } ?? "Desde \(snap.branch ?? "HEAD")", "Crear") { [weak self] n in
-            self?.run("Creando rama…", done: "Estás en «\(n)».") { $0.createBranch(n, at: c?.id) }
+        ask(tr("git.new_branch"), c.map { tr("git.from_commit", ["commit": $0.short, "subject": $0.subject]) } ?? tr("git.from_branch", ["branch": snap.branch ?? "HEAD"]), tr("git.create")) { [weak self] n in
+            self?.run(tr("git.creating_branch"), done: tr("git.on_branch", ["branch": n])) { $0.createBranch(n, at: c?.id) }
         }
     }
     func detach(_ c: Commit) {
-        confirm("¿Ir a \(c.short)?", "HEAD quedará fuera de cualquier rama. Crea una si vas a hacer commits.", "Ir al commit") { [weak self] in self?.run("Cambiando…") { $0.detach(at: c.id) } }
+        confirm(tr("git.detach_title", ["commit": c.short]), tr("git.detach_text"), tr("git.detach")) { [weak self] in self?.run(tr("git.detaching")) { $0.detach(at: c.id) } }
     }
     func cherryPick(_ c: [Commit]) {
         guard !c.isEmpty else { return }
-        run("Cherry-pick…", done: c.count == 1 ? "Aplicado \(c[0].short)." : "\(c.count) commits aplicados.", { $0.cherryPick(c) }) { [weak self] r in
+        run(tr("git.cherry_picking"), done: c.count == 1 ? tr("git.picked_one", ["commit": c[0].short]) : tr("git.picked_many", ["count": c.count]), { $0.cherryPick(c) }) { [weak self] r in
             if r.ok { self?.selection = [] } else { self?.showConflicts() }
         }
     }
     func revert(_ c: [Commit]) {
-        confirm(c.count == 1 ? "¿Revertir \(c[0].short)?" : "¿Revertir \(c.count) commits?", "Se crearán commits nuevos que deshacen los cambios.", "Revertir") { [weak self] in
-            self?.run("Revirtiendo…", { $0.revert(c) }) { r in if !r.ok { self?.showConflicts() } }
+        confirm(c.count == 1 ? tr("git.revert_one", ["commit": c[0].short]) : tr("git.revert_many", ["count": c.count]), tr("git.revert_text"), tr("git.revert")) { [weak self] in
+            self?.run(tr("git.reverting"), { $0.revert(c) }) { r in if !r.ok { self?.showConflicts() } }
         }
     }
     func rebase() {
         guard let b = snap.base else { return }
-        confirm("¿Rebase sobre \(b.name)?", "Reescribe los \(b.ahead) commits propios de la rama." + (snap.isPublished ? " Como ya está publicada, después tendrás que forzar el push." : ""), "Rebase") { [weak self] in
-            self?.run("Rebase…", done: "Rama al día con \(b.name).", { $0.rebase(onto: b.name) }) { r in if !r.ok { self?.showConflicts() } }
+        confirm(tr("git.rebase_title", ["branch": b.name]), tr("git.rebase_text", ["n": b.ahead]) + (snap.isPublished ? " " + tr("git.rebase_published") : ""), tr("git.rebase")) { [weak self] in
+            self?.run(tr("git.rebasing"), done: tr("git.rebased", ["branch": b.name]), { $0.rebase(onto: b.name) }) { r in if !r.ok { self?.showConflicts() } }
         }
     }
     func mergeBase() {
         guard let b = snap.base else { return }
-        run("Fusionando \(b.name)…", done: "\(b.name) fusionada.", { $0.merge(b.name) }) { [weak self] r in if !r.ok { self?.showConflicts() } }
+        run(tr("git.merging", ["branch": b.name]), done: tr("git.merged", ["branch": b.name]), { $0.merge(b.name) }) { [weak self] r in if !r.ok { self?.showConflicts() } }
     }
     func resolve(_ step: Repository.Step) {
         guard let op = snap.operation else { return }
         let go = { [weak self] in guard let self else { return }; run("\(op.rawValue) --\(step.rawValue)…") { $0.resolve(op, step) } }
-        if step == .abort { confirm("¿Abortar \(op.rawValue)?", "Se perderán las resoluciones de conflictos hechas hasta ahora.", "Abortar", go) } else { go() }
+        if step == .abort { confirm(tr("git.abort_title", ["operation": op.rawValue]), tr("git.abort_text"), tr("git.abort"), go) } else { go() }
     }
     private func showConflicts() { tab = .changes }
 
@@ -259,9 +260,10 @@ final class GitPanelModel: ObservableObject {
     func createPR() {
         guard let b = snap.branch, !prTitle.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         let base = prBase, title = prTitle, body = prBody, draft = prDraft
-        confirm("¿Crear la PR en \(host?.path ?? "GitHub")?", "Se publicará «\(b)» y se abrirá una PR\(draft ? " en borrador" : "") hacia «\(base)».", "Crear PR") { [weak self] in
-            self?.run("Creando PR…", done: "PR creada.", { r in
-                guard let s = r.snapshot(limit: 1) else { return CommandResult(status: 1, out: Data(), err: "No se pudo leer el repositorio.") }
+        confirm(tr("git.pr_title", ["place": host?.path ?? "GitHub"]),
+                draft ? tr("git.pr_text_draft", ["branch": b, "base": base]) : tr("git.pr_text", ["branch": b, "base": base]), tr("git.create_pr")) { [weak self] in
+            self?.run(tr("git.creating_pr"), done: tr("git.pr_created"), { r in
+                guard let s = r.snapshot(limit: 1) else { return CommandResult(status: 1, out: Data(), err: tr("git.unreadable")) }
                 let p = r.push(s)
                 return p.ok ? GitHubCLI.create(r, branch: b, base: base, title: title, body: body, draft: draft) : p
             }) { r in
@@ -281,7 +283,7 @@ final class GitPanelModel: ObservableObject {
         if Self.autoAnswer != nil { go(); return }
         guard let window else { return }
         let a = NSAlert(); a.messageText = title; a.informativeText = text
-        a.addButton(withTitle: button); a.addButton(withTitle: "Cancelar")
+        a.addButton(withTitle: button); a.addButton(withTitle: tr("common.cancel"))
         a.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { go() } }
     }
     private func ask(_ title: String, _ text: String, _ button: String, _ go: @escaping (String) -> Void) {
@@ -289,7 +291,7 @@ final class GitPanelModel: ObservableObject {
         guard let window else { return }
         let a = NSAlert(); a.messageText = title; a.informativeText = text
         let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); f.setAccessibilityLabel(title)
-        a.accessoryView = f; a.addButton(withTitle: button); a.addButton(withTitle: "Cancelar")
+        a.accessoryView = f; a.addButton(withTitle: button); a.addButton(withTitle: tr("common.cancel"))
         a.window.initialFirstResponder = f
         a.beginSheetModal(for: window) {
             let s = f.stringValue.trimmingCharacters(in: .whitespaces)
@@ -335,7 +337,7 @@ enum DiffSheet {
             else if l.hasPrefix("@@") { a[.foregroundColor] = NSColor.systemTeal }
             out.append(NSAttributedString(string: l + "\n", attributes: a))
         }
-        if lines.count > 8000 { out.append(NSAttributedString(string: "… diff recortado (\(lines.count) líneas)", attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])) }
+        if lines.count > 8000 { out.append(NSAttributedString(string: tr("git.diff_cut", ["count": lines.count]), attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])) }
         return out
     }
     static func show(_ title: String, _ text: String, on parent: NSWindow) {
@@ -351,9 +353,9 @@ enum DiffSheet {
         scroll.frame = NSRect(x: 0, y: 48, width: size.width, height: size.height - 88); scroll.autoresizingMask = [.width, .height]
         if let t = scroll.documentView as? NSTextView {
             t.isEditable = false; t.textContainerInset = NSSize(width: 12, height: 8)
-            t.textStorage?.setAttributedString(attributed(text.isEmpty ? "Sin diferencias de texto." : text))
+            t.textStorage?.setAttributedString(attributed(text.isEmpty ? tr("git.no_text_changes") : text))
         }
-        let close = NSButton(title: "Cerrar", target: nil, action: #selector(NSWindow.antEndSheet))
+        let close = NSButton(title: tr("common.close"), target: nil, action: #selector(NSWindow.antEndSheet))
         close.target = w; close.keyEquivalent = "\u{1b}"; close.frame = NSRect(x: size.width - 106, y: 9, width: 90, height: 30); close.autoresizingMask = .minXMargin
         v.addSubview(label); v.addSubview(scroll); v.addSubview(close); w.contentView = v
         parent.beginSheet(w)
