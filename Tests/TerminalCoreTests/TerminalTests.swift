@@ -316,18 +316,29 @@ private func hist(_ t: Terminal) -> [String] {
         t.scrollToBottom(); #expect(t.atBottom)
     }
     /// Cada bloque se libera una vez: liberarlo dos veces cierra el proceso. Va en un proceso aparte para que la memoria de
-    /// las demás pruebas no cuente. Si solo se perdiera el bloque más pequeño, quedarían más de 100 kB.
-    @Test func bloquesLiberados() async {
-        await #expect(processExitsWith: .success) {
+    /// las demás pruebas no cuente. Se mide la memoria física: en Intel, el contador de malloc crece aunque todo se libere.
+    /// Si solo se perdiera el bloque más pequeño, cada ronda dejaría 1,6 MB.
+    @Test func bloquesLiberados() async throws {
+        let r = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
             let t = LayoutTests.cards(200, 9, "<A>$ <B>uno\r\n<C:uno>1\r\n<D:3><A>$ <B>"), id = t.layout().frames[0].card
-            func inUse() -> Int { var s = malloc_statistics_t(); malloc_zone_statistics(nil, &s); return Int(s.size_in_use) }
+            func inUse() -> Int {
+                var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+                let e = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+                guard e == KERN_SUCCESS else { fatalError("task_info: \(e)") }
+                return Int(i.phys_footprint)
+            }
             func use(_ n: Int) { for _ in 0..<n { _ = (t.layout(), t.cardHeader(id, buttons: true), t.cardText(id, .copyAll), t.cardText(0, .copyAll), t.accessibleText) } }
-            use(100)
-            let before = inUse()
-            use(12_000)
-            let kept = inUse() - before
-            if kept > 100_000 { fatalError("quedan \(kept) bytes sin liberar") }
+            use(1000)
+            // Lo que se pierde crece en todas las rondas; lo que el sistema se reserva alguna vez, no.
+            var kept: [Int] = []
+            repeat { let before = inUse(); use(100_000); kept.append(inUse() - before) } while kept.last! > 800_000 && kept.count < 4
+            fputs("\nsin liberar por ronda: \(kept.map(String.init).joined(separator: " "))\n", stderr)
         }
+        // Se comprueba aquí para que, si falla, se vea cuánto.
+        guard let r else { return }
+        let text = String(decoding: r.standardErrorContent, as: UTF8.self)
+        let last = text.split(separator: "\n").last { $0.hasPrefix("sin liberar") }?.split(separator: " ").last.flatMap { Int($0) }
+        #expect(try #require(last, "\(text)") <= 800_000, "\(text)")
     }
 }
 
