@@ -447,7 +447,7 @@ An M3 Pro, the same input, and the same measuring program against the current en
 2. Push the tag, with the same number:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
 GitHub runs the tests, builds for Mac and Linux on Intel and ARM, and publishes a preview version with [these notes](.github/notas-release.md). If something fails, nothing is published. To rehearse without publishing, run the “Versión” workflow by hand from Actions.
