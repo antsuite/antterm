@@ -2,6 +2,7 @@
 name = "antterm"
 version.workspace = true
 edition = "2021"
+license.workspace = true
 description = "Terminal antTerm para Linux (GTK4)"
 
 [dependencies]

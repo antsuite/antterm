@@ -426,4 +426,14 @@ Un M3 Pro, la misma entrada y el mismo programa de medida contra el motor actual
 
 ## Licencias
 
-La app de macOS usa frameworks del sistema y las fuentes instaladas, y enlaza la biblioteca estándar de Rust y el crate `libc` (ambos MIT o Apache-2.0). La de Linux usa GTK (LGPL) como biblioteca del sistema y enlaza crates de Rust, entre ellos `gtk4` y `libc`; casi todos MIT o Apache-2.0; incluye sus avisos si distribuyes binarios. Las tablas de anchura derivan de la Unicode Character Database (© Unicode, Inc., [Unicode License v3](https://www.unicode.org/license.txt)). El proyecto aún no declara licencia propia: decídela antes de distribuirlo.
+El código de antTerm se publica con la [licencia Apache 2.0](LICENSE): puedes usarlo, modificarlo y distribuirlo, también en productos comerciales, conservando los avisos de [NOTICE](NOTICE). Salvo que digas otra cosa, lo que aportes al proyecto queda con esa misma licencia.
+
+**El nombre y el icono no están incluidos.** Puedes distribuir copias sin modificar con ellos, pero una versión modificada debe llevar otro nombre y otro icono. © 2026 Juan Sebastian Vernaza Lopez, todos los derechos reservados sobre `Resources/antTerm.png`, `Resources/antTerm.icns` y `rust/linux/data/icons`.
+
+**De terceros.** La app de macOS usa frameworks del sistema y las fuentes instaladas, y enlaza la biblioteca estándar de Rust y el crate `libc`. La de Linux usa GTK (LGPL) como biblioteca del sistema y enlaza además otros crates, entre ellos `gtk4`. Las tablas de anchura derivan de la Unicode Character Database (© Unicode, Inc.). Los textos están en [Resources/AVISOS-TERCEROS.txt](Resources/AVISOS-TERCEROS.txt), y los de la biblioteca estándar, en el `COPYRIGHT-library.html` que `Tools/build.sh` copia de tu versión de Rust. Quien distribuya binarios debe incluir ambos junto a `LICENSE` y `NOTICE`.
+
+Si cambian las dependencias, regenera los avisos (con `--check` solo se comprueban):
+
+```bash
+Tools/linux.sh python3 /src/Tools/licencias.py > Resources/AVISOS-TERCEROS.txt
+```

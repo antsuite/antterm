@@ -18,7 +18,11 @@ APP=.build/bundle/antTerm.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/antTerm "$APP/Contents/MacOS/"
 cp Resources/Info.plist "$APP/Contents/"
-cp Resources/antTerm.icns Resources/config.example "$APP/Contents/Resources/"
+cp Resources/antTerm.icns Resources/config.example LICENSE NOTICE Resources/AVISOS-TERCEROS.txt "$APP/Contents/Resources/"
+# Avisos de la biblioteca estándar de Rust: los de la versión con la que se compiló el motor.
+STD=$(PATH="$PATH:$HOME/.cargo/bin" rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html
+if [[ -f $STD ]]; then cp "$STD" "$APP/Contents/Resources/"
+else echo "Aviso: falta $STD; no distribuyas esta copia sin los avisos de Rust." >&2; fi
 codesign --force --sign - "$APP"
 # Aparta el paquete anterior en vez de borrarlo: una instancia abierta sigue funcionando.
 mkdir -p build
