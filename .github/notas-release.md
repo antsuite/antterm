@@ -1,6 +1,6 @@
 Español más abajo.
 
-Preview version. [How to install it and what to try](https://juandevelop85.github.io/antterm/en/).
+Preview version. [How to install it and what to try](https://antsuite.github.io/antterm/en/).
 
 | Your computer | File |
 |---|---|
@@ -13,13 +13,13 @@ Preview version. [How to install it and what to try](https://juandevelop85.githu
 
 **Linux.** It needs GTK 4.12 and glibc 2.39 or later: Ubuntu 24.04, Debian 13, or Fedora 40 onward. Extract it and run `./instalar.sh`.
 
-If something fails, [tell us here](https://github.com/juandevelop85/antterm/issues/new?template=bug.yml).
+If something fails, [tell us here](https://github.com/antsuite/antterm/issues/new?template=bug.yml).
 
 ---
 
 ## Español
 
-Versión preliminar para probar. [Cómo instalarla y qué conviene probar](https://juandevelop85.github.io/antterm/).
+Versión preliminar para probar. [Cómo instalarla y qué conviene probar](https://antsuite.github.io/antterm/).
 
 | Tu equipo | Archivo |
 |---|---|
@@ -32,4 +32,4 @@ Versión preliminar para probar. [Cómo instalarla y qué conviene probar](https
 
 **Linux.** Necesita GTK 4.12 y glibc 2.39 o posteriores: Ubuntu 24.04, Debian 13 o Fedora 40 en adelante. Descomprime y ejecuta `./instalar.sh`.
 
-Si algo falla, [cuéntalo aquí](https://github.com/juandevelop85/antterm/issues/new?template=fallo.yml).
+Si algo falla, [cuéntalo aquí](https://github.com/antsuite/antterm/issues/new?template=fallo.yml).

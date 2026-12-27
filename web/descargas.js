@@ -11,7 +11,7 @@
   const label = document.getElementById('version');
   try {
     // `releases/latest` no incluye las versiones preliminares.
-    const r = await fetch('https://api.github.com/repos/juandevelop85/antterm/releases?per_page=5');
+    const r = await fetch('https://api.github.com/repos/antsuite/antterm/releases?per_page=5');
     if (!r.ok) return;
     const release = (await r.json()).find(v => !v.draft && v.assets.length);
     if (!release) { label.textContent = text.none; return; }

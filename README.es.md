@@ -10,7 +10,7 @@ Terminal nativa para macOS y Linux. Inicia tu shell real en un PTY e interpreta 
 | Motor | Rust (`rust/core`) | El mismo |
 | Código de la interfaz | `Sources/` | `rust/linux` |
 
-**[Descargar y probar](https://juandevelop85.github.io/antterm/)** · [Informar de un fallo](https://github.com/juandevelop85/antterm/issues/new?template=fallo.yml)
+**[Descargar y probar](https://antsuite.github.io/antterm/)** · [Informar de un fallo](https://github.com/antsuite/antterm/issues/new?template=fallo.yml)
 
 Lo que sigue describe la app de macOS; [antTerm en Linux](#antterm-en-linux) recoge lo que cambia. [Ghostty](https://ghostty.org/docs) sirvió de referencia de interfaz y documentación pública; no se ha copiado código suyo.
 
@@ -354,7 +354,7 @@ nix build path:./rust
 Para que sea la terminal de antOS, añade antTerm como entrada en su `flake.nix` y selecciónala en la opción que ya existe:
 
 ```nix
-inputs.antterm = { url = "path:/ruta/a/NovaTerminal/rust"; inputs.nixpkgs.follows = "nixpkgs"; };
+inputs.antterm = { url = "path:/ruta/a/antterm/rust"; inputs.nixpkgs.follows = "nixpkgs"; };
 
 # en los módulos de la máquina:
 nixpkgs.overlays = [ antterm.overlays.default ];

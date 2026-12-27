@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>antTerm: every command in its own card</title>
 <meta name="description" content="A native terminal for macOS and Linux with a Git panel, tabs by project, and errors that open in your editor. Free and open source preview.">
-<link rel="canonical" href="https://juandevelop85.github.io/antterm/en/">
-<link rel="alternate" hreflang="es" href="https://juandevelop85.github.io/antterm/">
-<link rel="alternate" hreflang="en" href="https://juandevelop85.github.io/antterm/en/">
-<link rel="alternate" hreflang="x-default" href="https://juandevelop85.github.io/antterm/en/">
+<link rel="canonical" href="https://antsuite.github.io/antterm/en/">
+<link rel="alternate" hreflang="es" href="https://antsuite.github.io/antterm/">
+<link rel="alternate" hreflang="en" href="https://antsuite.github.io/antterm/en/">
+<link rel="alternate" hreflang="x-default" href="https://antsuite.github.io/antterm/en/">
 <meta property="og:title" content="antTerm: every command in its own card">
 <meta property="og:description" content="A native terminal for macOS and Linux. Try it and tell us what breaks.">
-<meta property="og:image" content="https://juandevelop85.github.io/antterm/og.png">
-<meta property="og:url" content="https://juandevelop85.github.io/antterm/en/">
+<meta property="og:image" content="https://antsuite.github.io/antterm/og.png">
+<meta property="og:url" content="https://antsuite.github.io/antterm/en/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="es_ES">
@@ -27,7 +27,7 @@
   <nav aria-label="Main">
     <a href="#instalar">Install</a>
     <a href="#probar">What to try</a>
-    <a href="https://github.com/juandevelop85/antterm">Code</a>
+    <a href="https://github.com/antsuite/antterm">Code</a>
     <a href="../" lang="es" hreflang="es">Español</a>
   </nav>
 </header>
@@ -48,10 +48,10 @@
       <p id="version">Preview version</p>
     </div>
     <ul>
-      <li><a data-archivo="macos-arm64.zip" data-sistema="mac" href="https://github.com/juandevelop85/antterm/releases"><strong>Mac with Apple silicon</strong><span>M1 or later</span><span class="peso"></span></a></li>
-      <li><a data-archivo="macos-x86_64.zip" data-sistema="mac" href="https://github.com/juandevelop85/antterm/releases"><strong>Mac with Intel</strong><span>macOS 14 or later</span><span class="peso"></span></a></li>
-      <li><a data-archivo="linux-x86_64.tar.gz" data-sistema="linux" href="https://github.com/juandevelop85/antterm/releases"><strong>Linux x86_64</strong><span>Intel or AMD, 64-bit</span><span class="peso"></span></a></li>
-      <li><a data-archivo="linux-arm64.tar.gz" data-sistema="linux" href="https://github.com/juandevelop85/antterm/releases"><strong>Linux ARM</strong><span>64-bit</span><span class="peso"></span></a></li>
+      <li><a data-archivo="macos-arm64.zip" data-sistema="mac" href="https://github.com/antsuite/antterm/releases"><strong>Mac with Apple silicon</strong><span>M1 or later</span><span class="peso"></span></a></li>
+      <li><a data-archivo="macos-x86_64.zip" data-sistema="mac" href="https://github.com/antsuite/antterm/releases"><strong>Mac with Intel</strong><span>macOS 14 or later</span><span class="peso"></span></a></li>
+      <li><a data-archivo="linux-x86_64.tar.gz" data-sistema="linux" href="https://github.com/antsuite/antterm/releases"><strong>Linux x86_64</strong><span>Intel or AMD, 64-bit</span><span class="peso"></span></a></li>
+      <li><a data-archivo="linux-arm64.tar.gz" data-sistema="linux" href="https://github.com/antsuite/antterm/releases"><strong>Linux ARM</strong><span>64-bit</span><span class="peso"></span></a></li>
     </ul>
     <p class="nota">In English and Spanish. Free and open source under the Apache 2.0 license. The first time you open it, macOS will ask for <a href="#mac">one more step</a>.</p>
   </div>
@@ -100,7 +100,7 @@
         <li>Open it. macOS will say it can’t verify it: close the message without moving the app to the Trash.</li>
         <li>Go to System Settings ▸ Privacy &amp; Security, scroll down to Security, and click <strong>Open Anyway</strong>.</li>
       </ol>
-      <p>This only happens the first time. Apple charges a yearly fee to certify apps, and this one isn’t certified yet. If you’d rather not bypass the warning, you can <a href="https://github.com/juandevelop85/antterm/blob/master/README.md#build-and-run">build it yourself</a>.</p>
+      <p>This only happens the first time. Apple charges a yearly fee to certify apps, and this one isn’t certified yet. If you’d rather not bypass the warning, you can <a href="https://github.com/antsuite/antterm/blob/master/README.md#build-and-run">build it yourself</a>.</p>
     </article>
     <article id="linux">
       <h3>On Linux</h3>
@@ -111,7 +111,7 @@
       <pre tabindex="0"><code>tar -xzf antTerm-*-linux-*.tar.gz
 cd antTerm-*/
 ./instalar.sh</code></pre>
-      <p>To remove it, <code>./instalar.sh --uninstall</code>. There’s <a href="https://github.com/juandevelop85/antterm/blob/master/README.md#nix-package-and-antos">a package</a> for NixOS.</p>
+      <p>To remove it, <code>./instalar.sh --uninstall</code>. There’s <a href="https://github.com/antsuite/antterm/blob/master/README.md#nix-package-and-antos">a package</a> for NixOS.</p>
     </article>
   </div>
   <p class="nota">SHA-256 checksums for each file are next to the downloads, in <code>SUMAS-SHA256.txt</code>.</p>
@@ -131,15 +131,15 @@ cd antTerm-*/
     <p>This is a preview: don’t use it where losing a session would be a problem. So that you can reopen tabs, it saves what appears on screen to your computer, <strong>unencrypted</strong> and readable only by your user. If you don’t want that, set <code>tab-history = false</code> in the configuration.</p>
   </div>
   <p class="acciones">
-    <a class="boton" href="https://github.com/juandevelop85/antterm/issues/new?template=bug.yml">Report a bug</a>
-    <a href="https://github.com/juandevelop85/antterm/issues/new?template=feature.yml">Suggest an idea</a>
+    <a class="boton" href="https://github.com/antsuite/antterm/issues/new?template=bug.yml">Report a bug</a>
+    <a href="https://github.com/antsuite/antterm/issues/new?template=feature.yml">Suggest an idea</a>
   </p>
   <p class="nota">You need a GitHub account, and what you write will be public.</p>
 </section>
 </main>
 
 <footer>
-  <p>© 2026 Juan Sebastian Vernaza Lopez. Code under the <a href="https://github.com/juandevelop85/antterm/blob/master/LICENSE">Apache 2.0 license</a>; name and icon reserved.</p>
+  <p>© 2026 Juan Sebastian Vernaza Lopez. Code under the <a href="https://github.com/antsuite/antterm/blob/master/LICENSE">Apache 2.0 license</a>; name and icon reserved.</p>
   <p>This page uses no cookies or analytics. It asks GitHub for the latest version.</p>
 </footer>
 <script src="../descargas.js" defer></script>
