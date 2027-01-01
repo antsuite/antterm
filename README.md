@@ -279,6 +279,8 @@ Code comments and internal documents are in Spanish.
 
 ## Tests
 
+GitHub Actions runs [CI](.github/workflows/ci.yml) on every pull request and push to `master`. It tests macOS ARM64 and Linux x86_64, checks license notices and runs Clippy on the engine. Rust formatting differences are attached for reference and do not block CI. You can also start it from Actions → CI → Run workflow.
+
 ```bash
 Tools/test.sh
 ```

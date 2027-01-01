@@ -279,6 +279,8 @@ Los comentarios del código y los documentos internos están en español.
 
 ## Pruebas
 
+GitHub Actions ejecuta la [CI](.github/workflows/ci.yml) en cada pull request y al subir cambios a `master`. Prueba macOS ARM64 y Linux x86_64, comprueba los avisos de licencias y ejecuta Clippy en el motor. Las diferencias de formato de Rust se adjuntan como referencia y no bloquean la CI. También puedes iniciarla desde Actions → CI → Run workflow.
+
 ```bash
 Tools/test.sh
 ```

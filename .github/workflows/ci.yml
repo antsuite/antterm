@@ -1,0 +1,68 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  motor:
+    name: Análisis del motor Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo clippy --locked --manifest-path rust/Cargo.toml -p antterm-core --all-targets
+      - name: Formato del motor (informativo)
+        continue-on-error: true
+        run: cargo fmt --manifest-path rust/core/Cargo.toml --check > "$RUNNER_TEMP/rustfmt.diff"
+      - name: Adjuntar diferencias de formato
+        uses: actions/upload-artifact@v7
+        with:
+          name: rustfmt
+          path: ${{ runner.temp }}/rustfmt.diff
+          retention-days: 3
+          if-no-files-found: ignore
+
+  mac:
+    name: macOS ARM64 · Rust y Swift
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo fetch --locked --manifest-path rust/ffi/Cargo.toml
+      # Las pruebas consultan el shell de la cuenta, no solo la variable SHELL.
+      - run: sudo chsh -s /bin/zsh "$USER"
+      - run: Tools/test.sh
+        env:
+          ANT_TIMEOUT: 1200
+
+  linux:
+    name: Linux x86_64 · Rust y GTK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: Tools/test-linux.sh
+      - run: Tools/linux.sh python3 /src/Tools/licencias.py --check
+      - name: Capturas de las pruebas fallidas
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas-linux
+          path: build/pruebas-linux
+          if-no-files-found: ignore
+          retention-days: 7
