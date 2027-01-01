@@ -299,6 +299,17 @@ With `ANTTERM_LANGUAGE=en` it takes another, shorter path: it opens menus, tabs,
 ANTTERM_LANGUAGE=en build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo-en
 ```
 
+### Engine benchmarks
+
+From the repository root, use Python 3 and Cargo to save a baseline before a change and compare it afterwards. Choose a fresh filename for each baseline. With no options the script writes a timestamped JSON file under `build/bench/`.
+
+```bash
+python3 Tools/bench.py --output build/bench/before.json
+python3 Tools/bench.py --compare build/bench/before.json
+```
+
+The optimized suite measures ASCII and ANSI/Unicode input, searches across 10,000 and 100,000 lines, reflow from 100 to 60 columns and layout with 10 cards (1,000 operations per sample). It excludes fixture setup, PTY and screen rendering. After one warm-up it collects nine samples and reports the median and median absolute deviation (MAD) per operation. Positive changes mean more time. Repeat on the same idle machine with the same power settings. Reports record the revision and whether local changes were present. Comparisons require matching suite, platform, CPU and compiler.
+
 Last reference measurement (M3 Pro): `seq 1 400000` in 0.5 s. Preparing a 100×60 frame with 10 cards costs 0.026 ms of CPU with short lines, like those from `seq`, and 0.045 to 0.050 ms with long lines, like those from `ls -l`. It hasn’t been compared with Ghostty.
 
 ## Limitations compared with Ghostty

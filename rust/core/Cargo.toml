@@ -6,3 +6,7 @@ license.workspace = true
 
 [dependencies]
 libc = "0.2"
+
+[[bench]]
+name = "motor"
+harness = false
