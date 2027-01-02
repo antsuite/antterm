@@ -166,11 +166,11 @@ extension TerminalTab {
         return container.tree.map(walk) ?? .one(0)
     }
     /// Vuelve a abrir una pestaña guardada, con un shell nuevo en cada panel. Si alguno falla, no queda ninguno.
-    convenience init(entry e: HistoryEntry, store: HistoryStore, config: Config) throws {
+    convenience init(entry e: HistoryEntry, store: HistoryStore?, config: Config, activePane: Int? = nil) throws {
         var views: [TerminalView] = []
         do {
             for (i, p) in e.panes.enumerated() {
-                let text = store.text(e.id, i) ?? ""
+                let text = store?.text(e.id, i) ?? ""
                 views.append(try TerminalView(config: config, directory: Self.existing(p.directory), restore: text.isEmpty ? nil : (text, HistoryDate.note(e.closed ?? e.updated))))
             }
         } catch { views.forEach { $0.shutdown() }; throw error }
@@ -180,7 +180,7 @@ extension TerminalTab {
             case .split(let axis, let ratio, let a, let b): return .split(key: UUID(), axis: axis, ratio: ratio, a: walk(a), b: walk(b))
             }
         }
-        self.init(config: config, panes: views, tree: walk(e.layout))
+        self.init(config: config, panes: views, tree: walk(e.layout), activePane: activePane)
         name = e.name; color = e.color; pinned = e.pinned; group = e.tabGroup
         if let d = saved(for: e), Self.existing(d) == nil { missing = d }
     }

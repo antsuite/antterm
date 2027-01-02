@@ -769,7 +769,21 @@ final class SmokeTest {
         // Divisiones, y un panel cerrado aparte
         newTab(); run("echo UNO"); app.perform("new_split:right"); wait("dos") { shows("ant%") }; run("echo DOS"); app.perform("new_split:down"); wait("tres") { shows("ant%") }; run("echo TRES"); pump(0.4)
         ctl.container.tree = ctl.container.tree?.settingRatio({ if case .split(let k, _, _, _, _) = ctl.container.tree! { return k }; return UUID() }(), 0.3)
-        let shape = ctl.layout; win.remove(ctl); app.perform("reopen_tab"); pump(0.6)
+        let shape = ctl.layout
+        do {
+            let original = win, before = app.windows.count
+            let path = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { try? fm.removeItem(atPath: path) }
+            let active = ctl.panes.firstIndex { $0 === view }
+            try app.saveWorkspace(to: path)
+            try app.openWorkspace(at: path)
+            wait("shell limpio en el espacio") { self.win !== original && self.shows("ant%") }
+            check("espacio con divisiones y foco", ctl.layout == shape && ctl.panes.firstIndex { $0 === view } == active)
+            check("sin salida anterior", !shows("TRES"))
+            for copy in app.windows.dropFirst(before).reversed() { copy.window?.close() }
+            original.window?.makeKeyAndOrderFront(nil); pump(0.2)
+        } catch { check("espacio de trabajo: \(error)", false) }
+        win.remove(ctl); app.perform("reopen_tab"); pump(0.6)
         check("vuelven las divisiones", ctl.panes.count == 3 && ctl.layout == shape)
         check("cada panel con lo suyo", zip(ctl.panes, ["UNO", "DOS", "TRES"]).allSatisfy { text($0.0).contains("\n" + $0.1 + "\n") })
         ctl.focus(ctl.panes[1]); app.perform("close_surface"); pump(0.2)

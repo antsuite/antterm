@@ -114,3 +114,27 @@ public enum HistoryDate {
     /// La línea que separa lo anterior de lo nuevo.
     public static func note(_ t: Int) -> String { string(ant_history_label(2, Int64(t)))! }
 }
+
+public enum Workspace {
+    public typealias Tab = (active: Int, entry: HistoryEntry)
+    public typealias Window = (selected: Int, tabs: [Tab])
+
+    public static func save(_ windows: [Window], to path: String) throws {
+        var w = Writer()
+        w.str(path)
+        w.list(windows) { w, window in
+            w.int(window.selected)
+            w.list(window.tabs) { w, tab in w.int(tab.active); tab.entry.write(&w) }
+        }
+        if let error = string(w.data.withUnsafeBufferPointer({ ant_workspace_save($0.baseAddress, $0.count) })) {
+            throw HistoryStore.Failure(description: error)
+        }
+    }
+
+    public static func load(_ path: String) throws -> [Window] {
+        var r = Reader(path.lend { ant_workspace_load($0, $1) })
+        let error = r.str()
+        guard error.isEmpty else { throw HistoryStore.Failure(description: error) }
+        return r.list { r in (r.int(), r.list { r in (r.int(), HistoryEntry(&r)) }) }
+    }
+}

@@ -50,14 +50,14 @@ final class TerminalTab: TerminalViewDelegate {
         let first = try TerminalView(config: config, directory: directory, fontSize: fontSize)
         self.init(config: config, panes: [first], tree: .leaf(ObjectIdentifier(first)))
     }
-    init(config: Config, panes: [TerminalView], tree: SplitTree<ObjectIdentifier>) {
+    init(config: Config, panes: [TerminalView], tree: SplitTree<ObjectIdentifier>, activePane: Int? = nil) {
         git = GitPanelModel(pullRequests: config.gitPullRequests)
         root = SidebarLayout(main: container, side: GitPanelHost(model: git), width: config.gitPanelWidth)
         git.focusTerminal = { [weak self] in self?.focus(self?.active) }
         git.repositoryChanged = { [weak self] in self?.updatePanel() }
         root.isHidden = true
         panes.forEach(add); container.tree = tree
-        active = pane(tree.leaves[0])
+        active = activePane.map { panes[$0] } ?? pane(tree.leaves[0])
         lastDirectory = active?.directory
         restyle()
     }

@@ -158,3 +158,35 @@ pub extern "C" fn ant_history_label(kind: u8, t: i64) -> AntBuf {
     .into_bytes()
     .into()
 }
+
+use history::workspace;
+
+#[no_mangle]
+pub unsafe extern "C" fn ant_workspace_save(p: *const u8, n: usize) -> AntBuf {
+    let mut r = Reader(input(p, n));
+    let path = r.str();
+    let windows = r.list(|r| workspace::Window {
+        selected: r.size(),
+        tabs: r.list(|r| workspace::Tab { active: r.size(), entry: read_entry(r) }),
+    });
+    workspace::save(path.as_ref(), &windows).err().into()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ant_workspace_load(p: *const u8, n: usize) -> AntBuf {
+    let mut w = Writer::default();
+    match workspace::load(text(p, n).as_ref()) {
+        Err(e) => w.str(&e),
+        Ok(windows) => {
+            w.str("");
+            w.list(windows.iter(), |w, window| {
+                w.int(window.selected);
+                w.list(window.tabs.iter(), |w, tab| {
+                    w.int(tab.active);
+                    write_entry(w, &tab.entry)
+                })
+            })
+        }
+    }
+    w.0.into()
+}

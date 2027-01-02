@@ -137,6 +137,14 @@ Sin atajo de fábrica, para `keybind`: `new_tab_group`, `ungroup_tab` y `toggle_
 
 Las fijadas vuelven al abrir antTerm, con su nombre, su color, su grupo, sus divisiones, el contenido que tenían ([histórico](#histórico)) y un shell nuevo en su carpeta. Cerrar la ventana o la app no las olvida; soltarlas, cerrar la pestaña (pide confirmación) o terminar su shell, sí. Si su carpeta no está (un disco sin montar), el shell se abre en `working-directory` o en la personal y se sigue recordando la original hasta que te muevas a otra. Si su shell falla al abrir, sigue guardada. Se guardan en `~/.local/state/antterm/tabs`, o en `$XDG_STATE_HOME/antterm/tabs`.
 
+### Espacios de trabajo
+
+En **Archivo** (macOS) o en el menú principal (Linux), elige **Guardar espacio de trabajo…** y ponle un nombre, por ejemplo `proyecto.antterm`. **Abrir espacio de trabajo…** crea ventanas nuevas sin cerrar las actuales. Puedes guardar varios archivos y actualizar uno al volver a guardarlo. Los cambios posteriores no se guardan automáticamente.
+
+Cada archivo conserva las ventanas y sus pestañas, nombres personalizados, colores, grupos manuales, fijación, divisiones, proporciones, carpetas y la pestaña y el panel activos. Se aplican el tamaño de ventana y el modo de agrupación actuales. Cada panel abre un shell nuevo. Si una carpeta ya no existe, se usa la carpeta de inicio habitual.
+
+Funciona con el histórico desactivado. El archivo contiene rutas y nombres en texto plano. No incluye comandos ni salida y no reanuda procesos. Las pestañas fijadas de la copia también se guardan como fijadas. Límites por archivo: 32 ventanas, 256 paneles y 2 MiB.
+
 ### Histórico
 
 Como el de un navegador: las pestañas que cierras, a propósito o por error, se pueden volver a abrir durante un mes con lo que se veía en ellas.
@@ -285,13 +293,13 @@ GitHub Actions ejecuta la [CI](.github/workflows/ci.yml) en cada pull request y 
 Tools/test.sh
 ```
 
-Primero pasa las 333 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 98 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 336 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 99 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 577 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 580 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Con `ANTTERM_LANGUAGE=en` hace otro recorrido, más corto: abre menús, pestañas, histórico, tareas y panel Git, y falla si encuentra un texto en español o una clave sin traducir. Los textos de SwiftUI no se pueden leer desde dentro, así que hay que mirar sus capturas.
 

@@ -473,6 +473,7 @@ pub fn explain(menu: &gtk::Widget, title: &str, text: Option<&str>) {
 pub fn main_menu(c: &Config) -> gio::Menu {
     let m = menu(c, &[
         &[(t!("menu.new_window"), "new_window"), (t!("menu.new_tab"), "new_tab")],
+        &[(t!("workspace.save"), "save_workspace"), (t!("workspace.open"), "open_workspace")],
         &[(t!("menu.reopen_tab"), "reopen_tab"), (t!("menu.reopen_session"), "reopen_session"), (t!("menu.history"), "show_history")],
         &[(t!("menu.tasks"), "show_tasks")],
         &[(t!("menu.split_right"), "new_split:right"), (t!("menu.split_down"), "new_split:down"), (t!("menu.zoom"), "toggle_split_zoom"), (t!("menu.equalize"), "equalize_splits")],

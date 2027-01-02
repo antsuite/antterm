@@ -140,6 +140,8 @@ AntBuf ant_tabs_load(void);
 AntBuf ant_tabs_save(const uint8_t *_Nullable p, size_t n);
 
 // Histórico (rust/ffi/src/history.rs). El almacén puede usarse desde cualquier hilo; los AntBuf sueltos son el error, sin valor si fue bien.
+AntBuf ant_workspace_save(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_workspace_load(const uint8_t *_Nullable p, size_t n);
 bool ant_history_exists(void);
 const AntStore *_Nullable ant_history_open(const uint8_t *_Nullable dir, size_t n, AntBuf *error); // sin carpeta, la de siempre
 void ant_history_free(const AntStore *s);

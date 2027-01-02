@@ -6,7 +6,7 @@ use crate::ui;
 use crate::view::{TerminalView, ViewEvent};
 use crate::App;
 use crate::recorder::{self, Record};
-use antterm_core::history::{note, Entry};
+use antterm_core::history::{note, workspace, Entry, SavedPane};
 use antterm_core::notify::Mark;
 use antterm_core::split::{Direction, SplitTree};
 use antterm_core::git::head::Place;
@@ -108,11 +108,13 @@ impl Tab {
         Ok(Self::with(window, config, vec![v], tree))
     }
     /// Vuelve a abrir una guardada, con un shell nuevo en cada panel. Si alguno falla, no queda ninguno.
-    fn reopen(window: &Rc<Window>, app: &App, e: &Entry) -> std::io::Result<Rc<Tab>> {
-        let store = app.recorder.store().ok_or(std::io::ErrorKind::NotFound)?;
+    fn reopen(window: &Rc<Window>, app: &App, e: &Entry, active_pane: Option<usize>) -> std::io::Result<Rc<Tab>> {
+        let store = if active_pane.is_none() {
+            Some(app.recorder.store().ok_or(std::io::ErrorKind::NotFound)?)
+        } else { None };
         let mut views: Vec<TerminalView> = Vec::new();
         for (i, p) in e.panes.iter().enumerate() {
-            let text = store.text(&e.id, i).filter(|t| !t.is_empty());
+            let text = store.as_ref().and_then(|s| s.text(&e.id, i)).filter(|t| !t.is_empty());
             let restore = text.map(|t| (t, note(e.closed.unwrap_or(e.updated))));
             match TerminalView::new(app.config(), Launch { directory: existing(&p.directory), restore, ..Default::default() }) {
                 Ok(v) => views.push(v),
@@ -128,11 +130,14 @@ impl Tab {
         t.color.set(e.color);
         t.pinned.set(e.pinned);
         t.group.replace(e.tab_group.clone());
+        if let Some(i) = active_pane {
+            t.active.replace(t.panes()[i].clone());
+        }
         let active = t.panes().iter().position(|v| *v == t.active()).and_then(|i| e.panes[i].directory.clone());
         if existing(&active).is_none() {
             t.missing.replace(active);
         }
-        app.recorder.adopt(&t, e);
+        if store.is_some() { app.recorder.adopt(&t, e) }
         Ok(t)
     }
     fn with(window: &Rc<Window>, config: Rc<Config>, panes: Vec<TerminalView>, tree: SplitTree) -> Rc<Tab> {
@@ -441,6 +446,25 @@ fn running(v: &TerminalView) -> String {
 
 impl Window {
     pub fn new(app: &Rc<App>, l: Launch) -> Option<Rc<Window>> {
+        Self::create(app, l, None)
+    }
+    pub fn snapshot(&self) -> workspace::Window {
+        let tabs = self.tabs.borrow();
+        let selected = self.current().and_then(|c| tabs.iter().position(|t| Rc::ptr_eq(t, &c))).unwrap_or(0);
+        let tabs = tabs.iter().map(|t| {
+            let views = t.panes();
+            let active = views.iter().position(|v| *v == t.active()).unwrap_or(0);
+            let entry = Entry {
+                name: t.name.borrow().clone(), color: t.color.get(), pinned: t.pinned.get(),
+                tab_group: t.group.borrow().clone(), layout: recorder::layout(&t.splits.tree().unwrap(), &views),
+                panes: views.iter().map(|v| SavedPane { directory: v.directory(), command: None }).collect(),
+                id: String::new(), title: String::new(), updated: 0, closed: None, group: String::new(), order: 0, by_app: false,
+            };
+            workspace::Tab { active, entry }
+        }).collect();
+        workspace::Window { selected, tabs }
+    }
+    pub fn create(app: &Rc<App>, l: Launch, saved: Option<workspace::Window>) -> Option<Rc<Window>> {
         let config = app.config();
         let win = gtk::ApplicationWindow::builder().application(&app.gtk).title("antTerm").css_classes(["antterm"]).icon_name("dev.antterm.app").build();
         let book = gtk::Notebook::builder().scrollable(true).show_border(false).show_tabs(false).build();
@@ -468,15 +492,32 @@ impl Window {
         let w = Rc::new_cyclic(|me| Window {
             win, book, bar: TabBar::new(me.clone()), split, outer, place: RefCell::default(), menu, tabs: RefCell::default(), closing: Cell::new(false), by_repository: Cell::new(config.tab_groups == "repository"), folded: RefCell::default(), notice: RefCell::default(), app: Rc::downgrade(app),
         });
-        // Las fijadas que esperaban ventana; las que fallen siguen guardadas.
-        if app.windows.borrow().is_empty() {
-            // Siguen en `parked` mientras tanto: si algo guarda la lista ahora, están todas.
-            let waiting = app.parked.borrow().clone();
-            let failed: Vec<_> = waiting.into_iter().filter(|s| !w.restore(s)).collect();
-            app.parked.replace(failed);
-        }
-        if w.add_tab(l, None).is_none() && w.tabs.borrow().is_empty() {
-            return None;
+        if let Some(saved) = saved {
+            let mut opened = Vec::new();
+            for tab in saved.tabs {
+                match Tab::reopen(&w, app, &tab.entry, Some(tab.active)) {
+                    Ok(t) => opened.push(t),
+                    Err(e) => {
+                        opened.iter().for_each(|t| t.shutdown());
+                        w.win.close();
+                        app.alert(t!("workspace.error"), &e.to_string());
+                        return None;
+                    }
+                }
+            }
+            for t in &opened { w.insert(t) }
+            w.select(&opened[saved.selected]);
+        } else {
+            // Las fijadas que esperaban ventana; las que fallen siguen guardadas.
+            if app.windows.borrow().is_empty() {
+                // Siguen en `parked` mientras tanto: si algo guarda la lista ahora, están todas.
+                let waiting = app.parked.borrow().clone();
+                let failed: Vec<_> = waiting.into_iter().filter(|s| !w.restore(s)).collect();
+                app.parked.replace(failed);
+            }
+            if w.add_tab(l, None).is_none() && w.tabs.borrow().is_empty() {
+                return None;
+            }
         }
         let (cw, ch) = w.current()?.active().content_size(config.window_cols, config.window_rows);
         let side = if config.tab_position == "top" { 0 } else { config.tab_bar_width as i32 + 1 };
@@ -653,7 +694,7 @@ impl Window {
     /// Vuelve a abrir una del histórico.
     pub fn open_entry(self: &Rc<Self>, e: &Entry) -> std::io::Result<()> {
         let app = self.app.upgrade().ok_or(std::io::ErrorKind::NotFound)?;
-        let t = Tab::reopen(self, &app, e)?;
+        let t = Tab::reopen(self, &app, e, None)?;
         self.insert(&t);
         t.active().grab_focus();
         t.follow();

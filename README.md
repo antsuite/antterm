@@ -137,6 +137,14 @@ With no default shortcut, for `keybind`: `new_tab_group`, `ungroup_tab`, and `to
 
 Pinned tabs come back when you open antTerm, with their name, color, group, splits, the contents they had ([history](#history)), and a new shell in their folder. Closing the window or the app doesn’t forget them; unpinning them, closing the tab (it asks for confirmation), or ending its shell does. If its folder isn’t there (an unmounted drive), the shell opens in `working-directory` or your home folder, and the original is still remembered until you move to another one. If its shell fails to open, it stays saved. They’re stored in `~/.local/state/antterm/tabs`, or in `$XDG_STATE_HOME/antterm/tabs`.
 
+### Workspaces
+
+Choose **Save Workspace…** from **File** on macOS or the main menu on Linux. Give the file a name such as `project.antterm`. **Open Workspace…** creates new windows and keeps your existing windows open. Save separate files for different projects or save again to update a file. Changes are not saved automatically.
+
+Each file preserves windows and tabs, custom names, colors, manual groups, pins, splits, proportions, directories and the selected tab and pane. The current window size settings and grouping mode apply. Each pane starts a fresh shell. Missing directories fall back to the usual startup directory.
+
+Workspaces work with history disabled. Files contain paths and names in plain text. They exclude commands and output and do not resume processes. Pinned tabs in the copy also persist as pins. Each file supports up to 32 windows, 256 panes and 2 MiB.
+
 ### History
 
 Like a browser’s: tabs you close, on purpose or by mistake, can be reopened for a month with what was on screen.
@@ -285,13 +293,13 @@ GitHub Actions runs [CI](.github/workflows/ci.yml) on every pull request and pus
 Tools/test.sh
 ```
 
-First it runs the 333 Rust engine tests that apply to macOS, cards included, and then 98 in Swift, which exercise all of it through the wrappers: VT sequences, Unicode, scrollback, input, configuration, splits, random input, and Git (temporary repositories with on-disk remotes). Sixteen of the Swift ones run processes in real PTYs, including zsh, vim, Neovim, less, top, and curses. The Neovim one is skipped if it isn’t in `/opt/homebrew/bin`; the curses one needs `python3`.
+First it runs the 336 Rust engine tests that apply to macOS, cards included, and then 99 in Swift, which exercise all of it through the wrappers: VT sequences, Unicode, scrollback, input, configuration, splits, random input, and Git (temporary repositories with on-disk remotes). Sixteen of the Swift ones run processes in real PTYs, including zsh, vim, Neovim, less, top, and curses. The Neovim one is skipped if it isn’t in `/opt/homebrew/bin`; the curses one needs `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-The smoke test opens the real app for a few seconds and makes 577 checks with keyboard and mouse events: commands, cards, Ctrl+C, copy/paste, search, vim, resizing, splits, tabs, history, notifications (without sending them), project tasks, and the Git panel. The PR part uses a simulated `gh`; no real PR has been created. It saves screenshots of the rendering and uses a private clipboard. The events are synthetic: it’s no substitute for using it by hand, especially with an IME, several monitors, or full screen.
+The smoke test opens the real app for a few seconds and makes 580 checks with keyboard and mouse events: commands, cards, Ctrl+C, copy/paste, search, vim, resizing, splits, tabs, history, notifications (without sending them), project tasks, and the Git panel. The PR part uses a simulated `gh`; no real PR has been created. It saves screenshots of the rendering and uses a private clipboard. The events are synthetic: it’s no substitute for using it by hand, especially with an IME, several monitors, or full screen.
 
 With `ANTTERM_LANGUAGE=en` it takes another, shorter path: it opens menus, tabs, history, tasks, and the Git panel, and fails if it finds Spanish text or an untranslated key. SwiftUI text can’t be read from inside, so you have to look at its screenshots.
 

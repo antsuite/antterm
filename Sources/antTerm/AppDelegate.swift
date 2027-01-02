@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// El histórico o las tareas, si tienen el teclado.
     private var front: NSWindowController? { [history, tasks].first { isKey($0) } ?? nil }
     /// Lo que no actúa sobre un terminal concreto.
-    private static let general: Set = ["new_window", "new_tab", "reopen_tab", "reopen_session", "show_history", "quit", "open_config", "reload_config"]
+    private static let general: Set = ["new_window", "open_workspace", "new_tab", "reopen_tab", "reopen_session", "show_history", "quit", "open_config", "reload_config"]
 
     let notifier = Notifier()
 
@@ -205,6 +205,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "new_window": openWindow(from: t)
         case "new_tab": if let c { newTab(in: c, from: t) } else { openWindow(from: nil) }
         case "reopen_tab": reopen(recorder.store?.lastGroup() ?? [], in: c)
+        case "save_workspace": workspace(save: true)
+        case "open_workspace": workspace(save: false)
         case "show_history": showHistory(from: c)
         case "show_tasks": showTasks(from: c)
         case "reopen_session": reopen(remaining, in: c)
@@ -345,6 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         app.addItem(.separator()); app.addItem(Self.item(tr("menu.quit"), "quit", c))
         add(app)
         add(Self.menu(tr("menu.file"), [(tr("menu.new_window"), "new_window"), (tr("menu.new_tab"), "new_tab"), nil,
+                                  (tr("workspace.save"), "save_workspace"), (tr("workspace.open"), "open_workspace"), nil,
                                   (tr("menu.reopen_tab"), "reopen_tab"), (tr("menu.reopen_session"), "reopen_session"), (tr("menu.history"), "show_history"), nil, (tr("menu.tasks"), "show_tasks"), nil, (tr("menu.split_right"), "new_split:right"), (tr("menu.split_down"), "new_split:down"), nil,
                                   (tr("menu.close_pane"), "close_surface"), (tr("menu.close_tab"), "close_tab"), (tr("menu.close_window"), "close_window")], c))
         let edit = Self.menu(tr("menu.edit"), [(tr("menu.copy"), "copy_to_clipboard"), (tr("menu.paste"), "paste_from_clipboard"), (tr("menu.select_all"), "select_all"), nil,
@@ -368,5 +371,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         win.insertItem(NSMenuItem(title: tr("menu.minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"), at: 0)
         add(win)
         NSApp.mainMenu = main; NSApp.windowsMenu = win
+    }
+}
+
+extension AppDelegate {
+    private func workspace(save: Bool) {
+        let panel: NSSavePanel = save ? NSSavePanel() : NSOpenPanel()
+        panel.title = save ? tr("workspace.save") : tr("workspace.open")
+        if save { panel.nameFieldStringValue = "Workspace.antterm" }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            if save { try saveWorkspace(to: url.path) }
+            else { try openWorkspace(at: url.path) }
+        } catch { alert(tr("workspace.error"), String(describing: error)) }
+    }
+
+    func saveWorkspace(to path: String) throws {
+        let snapshot: [Workspace.Window] = windows.map { w in
+            let tabs: [Workspace.Tab] = w.tabs.map { t in
+                let panes = t.panes.map { SavedPane(directory: $0.directory, command: nil) }
+                let entry = HistoryEntry(id: "", title: "", name: t.name, color: t.color, pinned: t.pinned,
+                                         tabGroup: t.group, layout: t.layout, panes: panes, updated: 0,
+                                         closed: nil, group: "", order: 0, byApp: false)
+                return (t.panes.firstIndex { $0 === t.active } ?? 0, entry)
+            }
+            return (w.tabs.firstIndex { $0 === w.current } ?? 0, tabs)
+        }
+        try Workspace.save(snapshot, to: path)
+    }
+
+    func openWorkspace(at path: String) throws {
+        for w in try Workspace.load(path) {
+            var opened: [TerminalTab] = []
+            do {
+                for tab in w.tabs {
+                    let t = try TerminalTab(entry: tab.entry, store: nil, config: config, activePane: tab.active)
+                    opened.append(t)
+                }
+            } catch { opened.forEach { $0.shutdown() }; throw error }
+            show(opened, from: current?.current)
+            windows.last?.select(opened[w.selected])
+        }
+        tabsChanged()
     }
 }

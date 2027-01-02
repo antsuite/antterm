@@ -69,6 +69,7 @@ impl App {
             "quit" => self.quit(),
             "reopen_tab" => self.reopen(self.recorder.store().map(|s| s.last_group()).unwrap_or_default(), None),
             "reopen_session" => self.reopen(self.remaining(), None),
+            "save_workspace" | "open_workspace" => self.workspace(name == "save_workspace"),
             "show_history" => self.show_history(),
             "show_tasks" => self.show_tasks(),
             "open_config" => self.open_config(),
@@ -454,4 +455,41 @@ fn main() -> glib::ExitCode {
         glib::ExitCode::SUCCESS
     });
     gtk.run()
+}
+
+impl App {
+    fn workspace(self: &Rc<Self>, save: bool) {
+        use antterm_core::history::workspace;
+        let Some(parent) = self.current() else { return };
+        let dialog = gtk::FileDialog::new();
+        let app = self.clone();
+        let done = move |result: Result<gio::File, glib::Error>| {
+            let path = match result {
+                Ok(file) => file.path(),
+                Err(e) if e.matches(gtk::DialogError::Dismissed) => return,
+                Err(e) => return app.alert(t!("workspace.error"), &e.to_string()),
+            };
+            let Some(path) = path else { return app.alert(t!("workspace.error"), t!("workspace.invalid")) };
+            let result = if save {
+                let windows: Vec<_> = app.windows.borrow().iter().map(|w| w.snapshot()).collect();
+                workspace::save(&path, &windows)
+            } else {
+                workspace::load(&path).map(|windows| {
+                    for window in windows {
+                        if Window::create(&app, Launch::default(), Some(window)).is_none() { break }
+                    }
+                    app.tabs_changed()
+                })
+            };
+            if let Err(e) = result { app.alert(t!("workspace.error"), &e) }
+        };
+        if save {
+            dialog.set_title(t!("workspace.save"));
+            dialog.set_initial_name(Some("Workspace.antterm"));
+            dialog.save(Some(&parent.win), gio::Cancellable::NONE, done);
+        } else {
+            dialog.set_title(t!("workspace.open"));
+            dialog.open(Some(&parent.win), gio::Cancellable::NONE, done);
+        }
+    }
 }

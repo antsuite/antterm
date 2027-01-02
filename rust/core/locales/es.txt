@@ -475,3 +475,8 @@ pr.title_label = Título de la PR
 
 keys.enter = Intro
 keys.ctrl_enter = Ctrl+Intro
+
+workspace.save = Guardar espacio de trabajo…
+workspace.open = Abrir espacio de trabajo…
+workspace.error = No se pudo procesar el espacio de trabajo
+workspace.invalid = Archivo no válido o demasiado grande (máximo 32 ventanas, 256 paneles y 2 MiB).

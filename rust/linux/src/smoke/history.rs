@@ -118,6 +118,24 @@ pub async fn history(t: &Test) {
         t.say(&format!("echo {}''{}", &name[..1], &name[1..]), name).await
     }
     let shape = layout(&d.splits.tree().unwrap(), &d.panes());
+    // Un espacio abre una copia limpia y conserva la ventana en curso.
+    {
+        use antterm_core::history::workspace;
+        let original = t.window();
+        let path = home().join("test.antterm");
+        workspace::save(&path, &[original.snapshot()]).unwrap();
+        let saved = workspace::load(&path).unwrap().pop().unwrap();
+        let active = saved.tabs[saved.selected].active;
+        let copy = Window::create(&t.app, Launch::default(), Some(saved)).unwrap();
+        let tab = copy.current().unwrap();
+        t.until("el espacio abre un shell nuevo", || tab.active().session().with(|s| s.cursor_x() > 0)).await;
+        t.check("espacio con divisiones y foco", tab.panes()[active] == tab.active()
+            && layout(&tab.splits.tree().unwrap(), &tab.panes()) == shape && tab.name.borrow().as_deref() == Some("div"));
+        t.check("sin texto anterior ni entrada compartida", !text(&tab.active()).contains("TRES") && tab.record.borrow().id.is_none());
+        copy.force_close();
+        original.win.present();
+        t.until("la ventana original sigue abierta", || Rc::ptr_eq(&t.tab(), &d)).await;
+    }
     t.close();
     t.undo().await;
     let d = t.tab();

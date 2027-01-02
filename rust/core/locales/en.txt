@@ -475,3 +475,8 @@ pr.title_label = PR title
 
 keys.enter = Enter
 keys.ctrl_enter = Ctrl+Enter
+
+workspace.save = Save Workspace…
+workspace.open = Open Workspace…
+workspace.error = Could not process the workspace
+workspace.invalid = Invalid or oversized file (maximum 32 windows, 256 panes and 2 MiB).
