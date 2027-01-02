@@ -19,6 +19,19 @@ Lo que sigue describe la app de macOS; [antTerm en Linux](#antterm-en-linux) rec
 - **Motor en Rust:** emulador, PTY, configuración y Git se escriben una sola vez para los dos sistemas. En las mediciones fue, en general, tan rápido o más que el motor anterior en Swift.
 - **Interfaz de macOS en Swift:** acceso directo a AppKit, Metal y CoreText, con teclas muertas/IME y menús sin capas intermedias.
 
+## Instalar con Homebrew (macOS 14 o posterior)
+
+El tap de antSuite se aloja en este repositorio. Por ahora distribuye versiones preliminares sin notarizar.
+
+```sh
+brew tap antsuite/tap https://github.com/antsuite/antterm.git
+brew install --cask antsuite/tap/antterm
+```
+
+```sh
+brew upgrade --cask antterm
+```
+
 ## Buscar actualizaciones (en desarrollo)
 
 En el menú de antTerm o en la paleta, elige **Buscar actualizaciones…** (`check_updates`). La consulta manual usa curl y GitHub Pages para comprobar el canal preliminar. No envía el historial ni la versión instalada. Puedes abrir la página de la nueva versión sin cerrar la sesión. En Linux se necesita curl para esta consulta.

@@ -19,6 +19,19 @@ What follows describes the macOS app; [antTerm on Linux](#antterm-on-linux) cove
 - **Engine in Rust:** the emulator, PTY, configuration, and Git are written once for both systems. In our measurements it was generally as fast as the previous Swift engine or faster.
 - **macOS interface in Swift:** direct access to AppKit, Metal, and CoreText, with dead keys/IME and menus without layers in between.
 
+## Install with Homebrew (macOS 14 or later)
+
+The antSuite tap lives in this repository. It currently distributes unnotarized preview builds.
+
+```sh
+brew tap antsuite/tap https://github.com/antsuite/antterm.git
+brew install --cask antsuite/tap/antterm
+```
+
+```sh
+brew upgrade --cask antterm
+```
+
 ## Check for updates (in development)
 
 Choose **Check for Updates…** (`check_updates`) from the application menu or command palette. This manual check uses curl to read the preview channel on GitHub Pages. It sends neither your history nor the installed version. You can open the release page without closing your session. On Linux this check requires curl.
