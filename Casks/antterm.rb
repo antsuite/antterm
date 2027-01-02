@@ -1,9 +1,9 @@
 cask "antterm" do
   arch arm: "arm64", intel: "x86_64"
 
-  version "0.3.0"
-  sha256 arm:   "1c8fbef637c0d07e7b54746df647e67c3e1938eb0fbc4c2ab0030b1784bd12f1",
-         intel: "72a1f930868a98f53992d2cee4c73b13e8efd6ab12d15b7f26b9960c9447544a"
+  version "0.4.0"
+  sha256 arm:   "7b607f3ebab948fbd08844d7e967b3cdea5401465f1860b18187455eeb30759f",
+         intel: "a9a9ebfec19dfbd6aa334e6086fcac3e98df24a3ac7c552b47fb3558cd1433f1"
 
   url "https://github.com/antsuite/antterm/releases/download/v#{version}/antTerm-#{version}-macos-#{arch}.zip"
   name "antTerm"
