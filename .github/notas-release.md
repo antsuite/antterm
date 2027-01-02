@@ -2,6 +2,10 @@ Español más abajo.
 
 Preview version. [How to install it and what to try](https://antsuite.github.io/antterm/en/).
 
+- Save tabs, split panes and working directories in a workspace. Reopening it starts fresh shells.
+- Open the command palette with ⌘⇧P on macOS or Ctrl+Shift+P on Linux.
+- Search long terminal histories faster.
+
 | Your computer | File |
 |---|---|
 | Mac with Apple silicon (M1 or later) | `macos-arm64.zip` |
@@ -20,6 +24,10 @@ If something fails, [tell us here](https://github.com/antsuite/antterm/issues/ne
 ## Español
 
 Versión preliminar para probar. [Cómo instalarla y qué conviene probar](https://antsuite.github.io/antterm/).
+
+- Guarda pestañas, paneles y directorios de trabajo en un espacio de trabajo. Al abrirlo se inician sesiones nuevas.
+- Abre la paleta de comandos con ⌘⇧P en macOS o Ctrl+Shift+P en Linux.
+- Busca más rápido en historiales largos.
 
 | Tu equipo | Archivo |
 |---|---|

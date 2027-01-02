@@ -487,7 +487,7 @@ Un M3 Pro, la misma entrada y el mismo programa de medida contra el motor actual
 2. Sube la etiqueta, con el mismo número:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 GitHub pasa las pruebas, compila para Mac y Linux en Intel y ARM, y publica una versión preliminar con [estas notas](.github/notas-release.md). Si algo falla, no se publica nada. Para ensayarlo sin publicar, lanza a mano el flujo «Versión» desde Actions.
