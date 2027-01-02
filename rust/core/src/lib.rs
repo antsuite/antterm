@@ -13,6 +13,7 @@ pub mod input;
 pub mod lang;
 pub mod layout;
 pub mod notify;
+pub mod palette;
 mod parser;
 pub mod places;
 pub mod selection;

@@ -18,3 +18,14 @@ pub unsafe extern "C" fn ant_text(p: *const u8, n: usize) -> AntBuf {
     let vars: Vec<(&str, &dyn Display)> = vars.iter().map(|(name, value)| (name.as_str(), value as &dyn Display)).collect();
     catalog::fill(&key, &vars).into_bytes().into()
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn ant_palette(p: *const u8, n: usize, pinned: bool) -> AntBuf {
+    let actions = antterm_core::palette::commands(&crate::text(p, n), pinned);
+    let mut w = crate::wire::Writer::default();
+    w.list(actions.into_iter(), |w, (id, title)| {
+        w.str(id);
+        w.str(title)
+    });
+    w.0.into()
+}

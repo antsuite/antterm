@@ -150,7 +150,7 @@ const ACTIONS: &str = " new_window new_tab close_surface close_window close_tab 
 new_split goto_split resize_split equalize_splits toggle_split_zoom copy_to_clipboard paste_from_clipboard \
 select_all increase_font_size decrease_font_size reset_font_size clear_screen reset scroll_to_top \
 scroll_to_bottom scroll_page_up scroll_page_down start_search navigate_search toggle_fullscreen \
-toggle_git_panel rename_tab toggle_tab_pin tab_color tab_position tab_groups new_tab_group ungroup_tab toggle_tab_group reopen_tab reopen_session show_history show_tasks previous_command next_command previous_error next_error open_config reload_config text quit unbind ";
+toggle_git_panel rename_tab toggle_tab_pin tab_color tab_position tab_groups new_tab_group ungroup_tab toggle_tab_group reopen_tab reopen_session show_history show_tasks command_palette open_workspace save_workspace previous_command next_command previous_error next_error open_config reload_config text quit unbind ";
 
 #[cfg(target_os = "macos")]
 const KEYS: &str = r"cmd+n=new_window|cmd+t=new_tab|cmd+w=close_surface|cmd+alt+w=close_tab|cmd+shift+w=close_window|cmd+q=quit
@@ -163,7 +163,7 @@ cmd+c=copy_to_clipboard|cmd+v=paste_from_clipboard|cmd+a=select_all|cmd+k=clear_
 cmd++=increase_font_size:1|cmd+==increase_font_size:1|cmd+-=decrease_font_size:1|cmd+0=reset_font_size
 cmd+home=scroll_to_top|cmd+end=scroll_to_bottom|cmd+pageup=scroll_page_up|cmd+pagedown=scroll_page_down
 cmd+f=start_search|cmd+g=navigate_search:next|cmd+shift+g=navigate_search:previous|cmd+alt+g=toggle_git_panel
-cmd+shift+t=reopen_tab|cmd+y=show_history|cmd+r=show_tasks|cmd+up=previous_command|cmd+down=next_command|cmd+e=next_error|cmd+shift+e=previous_error
+cmd+shift+p=command_palette|cmd+shift+t=reopen_tab|cmd+y=show_history|cmd+r=show_tasks|cmd+up=previous_command|cmd+down=next_command|cmd+e=next_error|cmd+shift+e=previous_error
 cmd+,=open_config|cmd+shift+,=reload_config|cmd+right=text:\x05|cmd+left=text:\x01|cmd+backspace=text:\x15";
 #[cfg(target_os = "macos")]
 const TAB_MOD: u8 = CMD;
@@ -179,7 +179,7 @@ ctrl+alt+0=equalize_splits|ctrl+shift+enter=toggle_split_zoom|f11=toggle_fullscr
 ctrl+shift+c=copy_to_clipboard|ctrl+shift+v=paste_from_clipboard|shift+insert=paste_from_clipboard|ctrl+shift+a=select_all|ctrl+shift+k=clear_screen
 ctrl++=increase_font_size:1|ctrl+==increase_font_size:1|ctrl+-=decrease_font_size:1|ctrl+0=reset_font_size
 shift+home=scroll_to_top|shift+end=scroll_to_bottom|shift+pageup=scroll_page_up|shift+pagedown=scroll_page_down
-ctrl+shift+z=reopen_tab|ctrl+shift+h=show_history|ctrl+shift+r=show_tasks|ctrl+shift+up=previous_command|ctrl+shift+down=next_command|ctrl+shift+j=next_error|ctrl+alt+j=previous_error
+ctrl+shift+p=command_palette|ctrl+shift+z=reopen_tab|ctrl+shift+h=show_history|ctrl+shift+r=show_tasks|ctrl+shift+up=previous_command|ctrl+shift+down=next_command|ctrl+shift+j=next_error|ctrl+alt+j=previous_error
 ctrl+shift+f=start_search|ctrl+shift+g=toggle_git_panel|ctrl+,=open_config|ctrl+shift+,=reload_config";
 #[cfg(not(target_os = "macos"))]
 const TAB_MOD: u8 = ALT;

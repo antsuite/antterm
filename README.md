@@ -213,10 +213,19 @@ When you `cd` into a repository, a panel appears on the right (if the window is 
 
 Fetch, pull, push, and PR creation only happen if you ask for them. The only automatic network request is reading the branch’s PR on GitHub with `gh` (turn it off with `git-pull-requests = false`). Push always publishes to a remote branch with the same name, never to another one set as upstream. Discard, revert, rebase, abort, undo commit, force push (with `--force-with-lease`), and create PR ask for confirmation. Discarded new files go to the Trash.
 
+### Command palette
+
+Press **⌘⇧P** on macOS or **Ctrl+Shift+P** on Linux. You can also choose **Command Palette…** from View (macOS) or the main menu (Linux).
+
+Type part of an action name or its configuration identifier. For example, `tab` finds “Previous tab” and `new_split` shows both split directions. Search accepts abbreviations and ignores case and accents. Each action shows its shortcut when assigned.
+
+Use ↑ and ↓ to select, Enter to run or Esc to cancel. You can also click a row. Search text stays in the palette. To add another shortcut, put `keybind = f5=command_palette` in the configuration.
+
 ### Shortcuts
 
 | Action | Shortcut |
 |---|---|
+| Command palette | ⌘⇧P |
 | New window / tab | ⌘N / ⌘T |
 | Split right / down | ⌘D / ⌘⇧D |
 | Close pane / tab / window | ⌘W / ⌘⌥W / ⌘⇧W |
@@ -293,13 +302,13 @@ GitHub Actions runs [CI](.github/workflows/ci.yml) on every pull request and pus
 Tools/test.sh
 ```
 
-First it runs the 336 Rust engine tests that apply to macOS, cards included, and then 99 in Swift, which exercise all of it through the wrappers: VT sequences, Unicode, scrollback, input, configuration, splits, random input, and Git (temporary repositories with on-disk remotes). Sixteen of the Swift ones run processes in real PTYs, including zsh, vim, Neovim, less, top, and curses. The Neovim one is skipped if it isn’t in `/opt/homebrew/bin`; the curses one needs `python3`.
+First it runs the 338 Rust engine tests that apply to macOS, cards included, and then 99 in Swift, which exercise all of it through the wrappers: VT sequences, Unicode, scrollback, input, configuration, splits, random input, and Git (temporary repositories with on-disk remotes). Sixteen of the Swift ones run processes in real PTYs, including zsh, vim, Neovim, less, top, and curses. The Neovim one is skipped if it isn’t in `/opt/homebrew/bin`; the curses one needs `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-The smoke test opens the real app for a few seconds and makes 580 checks with keyboard and mouse events: commands, cards, Ctrl+C, copy/paste, search, vim, resizing, splits, tabs, history, notifications (without sending them), project tasks, and the Git panel. The PR part uses a simulated `gh`; no real PR has been created. It saves screenshots of the rendering and uses a private clipboard. The events are synthetic: it’s no substitute for using it by hand, especially with an IME, several monitors, or full screen.
+The smoke test opens the real app for a few seconds and makes 586 checks with keyboard and mouse events: commands, cards, Ctrl+C, copy/paste, search, vim, resizing, splits, tabs, history, notifications (without sending them), project tasks, and the Git panel. The PR part uses a simulated `gh`; no real PR has been created. It saves screenshots of the rendering and uses a private clipboard. The events are synthetic: it’s no substitute for using it by hand, especially with an IME, several monitors, or full screen.
 
 With `ANTTERM_LANGUAGE=en` it takes another, shorter path: it opens menus, tabs, history, tasks, and the Git panel, and fails if it finds Spanish text or an untranslated key. SwiftUI text can’t be read from inside, so you have to look at its screenshots.
 
@@ -388,6 +397,7 @@ The name `antterm` must also appear in the arguments of `outputs`. With a local 
 
 | Action | Shortcut |
 |---|---|
+| Command palette | Ctrl+Shift+P |
 | New window / tab | Ctrl+Shift+N / Ctrl+Shift+T |
 | Split right / down | Ctrl+Shift+O / Ctrl+Shift+E |
 | Close pane / quit | Ctrl+Shift+W / Ctrl+Shift+Q |

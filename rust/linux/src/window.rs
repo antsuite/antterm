@@ -81,6 +81,7 @@ pub struct Window {
     pub outer: gtk::Box,
     place: RefCell<(String, f64)>,
     menu: gtk::MenuButton,
+    pub palette: glib::WeakRef<gtk::SearchEntry>,
     pub tabs: RefCell<Vec<Rc<Tab>>>,
     closing: Cell<bool>,
     pub by_repository: Cell<bool>,
@@ -490,7 +491,7 @@ impl Window {
         split.set_vexpand(true);
         win.set_child(Some(&outer));
         let w = Rc::new_cyclic(|me| Window {
-            win, book, bar: TabBar::new(me.clone()), split, outer, place: RefCell::default(), menu, tabs: RefCell::default(), closing: Cell::new(false), by_repository: Cell::new(config.tab_groups == "repository"), folded: RefCell::default(), notice: RefCell::default(), app: Rc::downgrade(app),
+            win, book, bar: TabBar::new(me.clone()), split, outer, place: RefCell::default(), menu, palette: glib::WeakRef::new(), tabs: RefCell::default(), closing: Cell::new(false), by_repository: Cell::new(config.tab_groups == "repository"), folded: RefCell::default(), notice: RefCell::default(), app: Rc::downgrade(app),
         });
         if let Some(saved) = saved {
             let mut opened = Vec::new();
@@ -610,6 +611,11 @@ impl Window {
         Some(w)
     }
     fn focus_back(&self) {
+        // GTK puede terminar de cerrar el menú cuando el buscador ya está abierto.
+        if let Some(entry) = self.palette.upgrade().filter(|e| e.is_mapped()) {
+            entry.grab_focus();
+            return;
+        }
         match (self.bar.entry(), self.current()) {
             (Some(e), _) => drop(e.grab_focus()),
             (_, Some(t)) => drop(t.active().grab_focus()),

@@ -33,3 +33,12 @@ public func tr(_ key: String, _ vars: [String: CustomStringConvertible] = [:]) -
     w.str(key); w.pairs(vars.mapValues(\.description))
     return string(w.data.withUnsafeBufferPointer { ant_text($0.baseAddress, $0.count) })!
 }
+
+public enum CommandPalette {
+    public typealias Item = (action: String, title: String)
+
+    public static func commands(_ query: String, pinned: Bool) -> [Item] {
+        var r = Reader(query.lend { ant_palette($0, $1, pinned) })
+        return r.list { ($0.str(), $0.str()) }
+    }
+}

@@ -6,6 +6,7 @@ mod draw;
 mod history;
 mod notifier;
 mod panel;
+mod palette;
 mod recorder;
 mod smoke;
 mod split;
@@ -70,6 +71,11 @@ impl App {
             "reopen_tab" => self.reopen(self.recorder.store().map(|s| s.last_group()).unwrap_or_default(), None),
             "reopen_session" => self.reopen(self.remaining(), None),
             "save_workspace" | "open_workspace" => self.workspace(name == "save_workspace"),
+            "command_palette" => {
+                // Al cerrar el menú se devuelve el foco al terminal antes de abrir el buscador.
+                let app = self.clone();
+                glib::idle_add_local_once(move || palette::show(&app));
+            }
             "show_history" => self.show_history(),
             "show_tasks" => self.show_tasks(),
             "open_config" => self.open_config(),

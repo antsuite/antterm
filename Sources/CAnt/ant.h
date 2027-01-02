@@ -118,6 +118,7 @@ void ant_session_terminate(const AntSession *s);
 
 // Idioma: las lenguas del sistema, por orden; devuelve la elegida. Textos: clave y parejas de nombre y valor.
 AntBuf ant_language_start(const uint8_t *_Nullable p, size_t n);
+AntBuf ant_palette(const uint8_t *_Nullable p, size_t n, bool pinned);
 AntBuf ant_text(const uint8_t *_Nullable p, size_t n);
 
 // Configuración

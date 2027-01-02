@@ -615,6 +615,41 @@ final class SmokeTest {
         app.perform("toggle_git_panel"); run("cd /usr/share"); pump(0.6)
     }
 
+    private func paletteSteps() {
+        let original = ctl
+        func open() -> PalettePanel? {
+            key("P", 35, [.command, .shift])
+            pump(0.4)
+            return win.window?.attachedSheet as? PalettePanel
+        }
+        func press(_ p: PalettePanel, _ chars: String, _ code: UInt16) {
+            p.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: p.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars,
+                                         isARepeat: false, keyCode: code)!)
+        }
+        guard let panel = open() else { check("⌘⇧P abre la paleta", false); return }
+        check("la paleta muestra el atajo configurado", panel.model.shortcuts["new_tab"] == "⌘T")
+        if let v = panel.contentView, let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: b)
+            try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/paleta.png"))
+        }
+        press(panel, "\u{F701}", 125)
+        check("la flecha baja por la paleta", panel.model.selected == "new_window")
+        (panel.firstResponder as? NSTextView)?.insertText("zzz999", replacementRange: NSRange(location: NSNotFound, length: 0))
+        pump(0.1)
+        check("sin coincidencias no hay acción", panel.model.selected == nil)
+        if panel.model.selected == nil { press(panel, "\r", 36) }
+        press(panel, "\u{1b}", 53)
+        wait("Escape devuelve el foco al terminal") { win.window?.attachedSheet == nil && win.window?.firstResponder === view }
+        guard let second = open() else { check("reabrir la paleta", false); return }
+        (second.firstResponder as? NSTextView)?.insertText("nueva pestana", replacementRange: NSRange(location: NSNotFound, length: 0))
+        pump(0.1)
+        check("la paleta admite búsquedas sin tilde", second.model.query == "nueva pestana" && second.model.selected == "new_tab")
+        press(second, "\r", 36)
+        wait("Intro abre una pestaña desde la paleta") { ctl !== original && shows("ant%") }
+        if ctl !== original { win.remove(ctl) }
+    }
+
     private func steps() {
         app.reload(Config.parse("command = env PS1='ant%% ' /bin/zsh -f -i\nworking-directory = /usr/share\nwindow-width = 90\nwindow-height = 28\ncursor-style-blink = false\nconfirm-close-surface = false"))
         app.perform("new_window")
@@ -623,6 +658,8 @@ final class SmokeTest {
         run("tty; stty size; echo $((6*7))-ñ-日本")
         wait("entrada, salida y UTF-8") { shows("42-ñ-日本") && shows("/dev/ttys") }
         check("tamaño inicial del PTY", shows("28 90"))
+
+        paletteSteps()
 
         // Teclas reales a través de NSEvent
         type("echo abX"); key("\u{7f}", 51); type("c"); key("\r", 36)

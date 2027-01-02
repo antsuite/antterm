@@ -422,6 +422,10 @@ fn accelerator(t: &KeyTrigger) -> String {
         _ => t.key.to_uppercase(),
     }
 }
+pub fn shortcut_label(c: &Config, action: &str) -> Option<String> {
+    let keys = c.keybinds.iter().filter(|(_, a)| *a == action || **a == format!("{action}:1")).map(|(t, _)| t);
+    keys.min_by_key(|t| (t.mods.count_ones(), t.key == "=", t.key.clone())).map(accelerator)
+}
 pub fn menu(c: &Config, sections: &[&[(&str, &str)]]) -> gio::Menu {
     let m = gio::Menu::new();
     for s in sections {
@@ -429,9 +433,8 @@ pub fn menu(c: &Config, sections: &[&[(&str, &str)]]) -> gio::Menu {
         for (title, action) in *s {
             let i = gio::MenuItem::new(Some(title), None);
             i.set_action_and_target_value(Some("app.do"), Some(&action.to_variant()));
-            let t = c.keybinds.iter().filter(|(_, a)| *a == action || **a == format!("{action}:1")).map(|(t, _)| t);
-            if let Some(t) = t.min_by_key(|t| (t.mods.count_ones(), t.key == "=", t.key.clone())) {
-                i.set_attribute_value("accel", Some(&accelerator(t).to_variant()))
+            if let Some(label) = shortcut_label(c, action) {
+                i.set_attribute_value("accel", Some(&label.to_variant()))
             }
             part.append_item(&i)
         }
@@ -472,7 +475,7 @@ pub fn explain(menu: &gtk::Widget, title: &str, text: Option<&str>) {
 }
 pub fn main_menu(c: &Config) -> gio::Menu {
     let m = menu(c, &[
-        &[(t!("menu.new_window"), "new_window"), (t!("menu.new_tab"), "new_tab")],
+        &[(t!("palette.title"), "command_palette"), (t!("menu.new_window"), "new_window"), (t!("menu.new_tab"), "new_tab")],
         &[(t!("workspace.save"), "save_workspace"), (t!("workspace.open"), "open_workspace")],
         &[(t!("menu.reopen_tab"), "reopen_tab"), (t!("menu.reopen_session"), "reopen_session"), (t!("menu.history"), "show_history")],
         &[(t!("menu.tasks"), "show_tasks")],

@@ -213,10 +213,19 @@ Al entrar con `cd` en un repositorio aparece un panel a la derecha (si la ventan
 
 Fetch, pull, push y la creación de PR solo ocurren si los pides. La única consulta de red automática es leer la PR de la rama en GitHub con `gh` (se desactiva con `git-pull-requests = false`). Push siempre publica en una rama remota del mismo nombre, nunca en otra que figure como upstream. Descartar, revertir, rebase, abortar, deshacer commit, forzar push (con `--force-with-lease`) y crear PR piden confirmación. Los archivos nuevos descartados van a la Papelera.
 
+### Paleta de comandos
+
+Pulsa **⌘⇧P** en macOS o **Ctrl+Mayús+P** en Linux. También puedes elegir **Paleta de comandos…** en Visualización (macOS) o en el menú principal (Linux).
+
+Escribe parte del nombre o su identificador de configuración. Por ejemplo, `pestana` encuentra «Pestaña anterior» y `new_split` muestra las dos formas de dividir el panel. La búsqueda admite abreviaturas e ignora mayúsculas y tildes. Cada acción muestra su atajo si lo tiene.
+
+Usa ↑ y ↓ para elegir, Intro para ejecutar o Esc para cancelar. También puedes pulsar una fila. El texto de búsqueda se queda en la paleta. Para añadir otro atajo, escribe `keybind = f5=command_palette` en la configuración.
+
 ### Atajos
 
 | Acción | Atajo |
 |---|---|
+| Paleta de comandos | ⌘⇧P |
 | Ventana / pestaña nueva | ⌘N / ⌘T |
 | Dividir a la derecha / abajo | ⌘D / ⌘⇧D |
 | Cerrar panel / pestaña / ventana | ⌘W / ⌘⌥W / ⌘⇧W |
@@ -293,13 +302,13 @@ GitHub Actions ejecuta la [CI](.github/workflows/ci.yml) en cada pull request y 
 Tools/test.sh
 ```
 
-Primero pasa las 336 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 99 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 338 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 99 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 580 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 586 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Con `ANTTERM_LANGUAGE=en` hace otro recorrido, más corto: abre menús, pestañas, histórico, tareas y panel Git, y falla si encuentra un texto en español o una clave sin traducir. Los textos de SwiftUI no se pueden leer desde dentro, así que hay que mirar sus capturas.
 
@@ -388,6 +397,7 @@ El nombre `antterm` debe figurar también en los argumentos de `outputs`. Con un
 
 | Acción | Atajo |
 |---|---|
+| Paleta de comandos | Ctrl+Mayús+P |
 | Ventana / pestaña nueva | Ctrl+Mayús+N / Ctrl+Mayús+T |
 | Dividir a la derecha / abajo | Ctrl+Mayús+O / Ctrl+Mayús+E |
 | Cerrar panel / salir | Ctrl+Mayús+W / Ctrl+Mayús+Q |

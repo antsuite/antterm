@@ -205,6 +205,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "new_window": openWindow(from: t)
         case "new_tab": if let c { newTab(in: c, from: t) } else { openWindow(from: nil) }
         case "reopen_tab": reopen(recorder.store?.lastGroup() ?? [], in: c)
+        case "command_palette":
+            guard let c, let w = c.window, w.attachedSheet == nil else { return }
+            let panel = PalettePanel(config: config, tab: c.current, canReopen: !remaining.isEmpty)
+            w.beginSheet(panel) { [weak self, weak c] _ in
+                guard let self, let c, windows.contains(where: { $0 === c }) else { return }
+                c.current.focus(c.current.active)
+                if let action = panel.choice { perform(action, from: c.current) }
+            }
         case "save_workspace": workspace(save: true)
         case "open_workspace": workspace(save: false)
         case "show_history": showHistory(from: c)
@@ -286,8 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let i = NSMenuItem(title: title, action: #selector(menuAction(_:)), keyEquivalent: "")
         i.target = shared; i.representedObject = action
         // Atajo más corto asignado a la acción.
-        let triggers = c.keybinds.filter { $0.value == action || ($0.value == action + ":1") }.keys
-        if let t = triggers.min(by: { ($0.mods.count, $0.key == "=" ? 1 : 0, $0.key) < ($1.mods.count, $1.key == "=" ? 1 : 0, $1.key) }) {
+        if let t = Shortcuts.trigger(action, in: c) {
             // El menú se quedaría con la tecla también cuando es del programa, como en vim: esos los atiende la vista.
             if !["next_error", "previous_error"].contains(action) { (i.keyEquivalent, i.keyEquivalentModifierMask) = Shortcuts.menuKey(t) }
         }
@@ -358,7 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             edit.insertItem(NSMenuItem(title: title, action: Selector((sel)), keyEquivalent: key), at: i)
         }
         add(edit)
-        let view = Self.menu(tr("menu.view"), [(tr("menu.bigger"), "increase_font_size"), (tr("menu.smaller"), "decrease_font_size"), (tr("menu.actual_size"), "reset_font_size"), nil,
+        let view = Self.menu(tr("menu.view"), [(tr("palette.title"), "command_palette"), nil, (tr("menu.bigger"), "increase_font_size"), (tr("menu.smaller"), "decrease_font_size"), (tr("menu.actual_size"), "reset_font_size"), nil,
                                         (tr("menu.top"), "scroll_to_top"), (tr("menu.bottom"), "scroll_to_bottom"), (tr("menu.page_up"), "scroll_page_up"), (tr("menu.page_down"), "scroll_page_down"), nil,
                                         (tr("menu.git_panel"), "toggle_git_panel"), nil, (tr("menu.clear"), "clear_screen"), (tr("menu.reset"), "reset"), nil, (tr("menu.full_screen"), "toggle_fullscreen")], c)
         add(view)
