@@ -38,6 +38,8 @@ En el menú de antTerm o en la paleta, elige **Buscar actualizaciones…** (`che
 
 [Distribución, canales y preparación de Homebrew](docs/distribucion.md).
 
+Con `update-check = true`, antTerm consulta al iniciar y, mientras esté abierto, como máximo una vez cada 24 horas. Está desactivado por defecto. Los fallos de red son silenciosos en segundo plano. La aplicación no instala nada ni reinicia sesiones.
+
 ## Compilar y ejecutar
 
 Requisitos: macOS 14 o posterior, un Mac con Metal y las Command Line Tools con Swift 6 (no hace falta Xcode) y Rust con Cargo (probado con 1.90). La única dependencia externa del motor en Mac es el crate `libc`; si no lo tienes ya, descárgalo una vez:
@@ -366,7 +368,7 @@ Ghostty es mucho más maduro, completo y probado. antTerm no tiene:
 - integración con `sudo` y `ssh`, ni mover el cursor del prompt con un clic. Al cambiar el ancho, un prompt largo puede dejar restos;
 - plegar tarjetas ni guardarlas al cerrar;
 - terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, inspector, AppleScript, entrada segura de teclado ni revivir los programas de una sesión anterior;
-- catálogo de temas (solo hay tres), desenfoque de fondo, actualizaciones automáticas ni notarización;
+- catálogo de temas (solo hay tres), desenfoque de fondo, instalación automática de actualizaciones ni notarización;
 - versión para Windows.
 
 Además:
@@ -506,7 +508,7 @@ Un M3 Pro, la misma entrada y el mismo programa de medida contra el motor actual
 2. Sube la etiqueta, con el mismo número:
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
 GitHub pasa las pruebas, compila para Mac y Linux en Intel y ARM, y publica una versión preliminar con [estas notas](.github/notas-release.md). Si algo falla, no se publica nada. Para ensayarlo sin publicar, lanza a mano el flujo «Versión» desde Actions.

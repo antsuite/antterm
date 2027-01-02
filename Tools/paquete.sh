@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml)
 arch=$(uname -m); [[ $arch == aarch64 ]] && arch=arm64
-out=$PWD/dist; mkdir -p "$out"
+out=${ANT_OUT:-$PWD/dist}; mkdir -p "$out"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 if [[ $(uname) == Darwin ]]; then
   name=antTerm-$version-macos-$arch
@@ -15,7 +15,12 @@ if [[ $(uname) == Darwin ]]; then
   codesign --verify --strict "$T/antTerm.app"
   rm -f "$out/$name.zip"
   ditto -c -k --norsrc --noextattr --keepParent "$T/antTerm.app" "$out/$name.zip"
-  echo "Listo: dist/$name.zip"
+  mkdir "$T/imagen"
+  mv "$T/antTerm.app" "$T/imagen/"
+  ln -s /Applications "$T/imagen/Applications"
+  hdiutil create -quiet -ov -format UDZO -volname antTerm -srcfolder "$T/imagen" "$out/$name.dmg"
+  hdiutil verify -quiet "$out/$name.dmg"
+  echo "Listo: $out/$name.{zip,dmg}"
 else
   name=antTerm-$version-linux-$arch
   PREFIX=$T/$name linux/install.sh
@@ -25,5 +30,26 @@ else
   install -m644 rust/linux/data/config{,.es}.example "$T/$name/"
   install -m644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$T/$name/"
   tar -C "$T" --owner=0 --group=0 -czf "$out/$name.tar.gz" "$name"
-  echo "Listo: dist/$name.tar.gz"
+  if command -v dpkg-deb >/dev/null; then
+    deb=$T/deb
+    doc=$deb/usr/share/doc/antterm
+    mkdir -p "$deb/DEBIAN" "$deb/usr"
+    cp -R "$T/$name/bin" "$T/$name/share" "$deb/usr/"
+    install -Dm644 LICENSE "$doc/copyright"
+    install -m644 "$T/$name"/{NOTICE,AVISOS-TERCEROS.txt,COPYRIGHT-library.html,config.example,config.es.example} "$doc/"
+    cat > "$deb/DEBIAN/control" <<EOF
+Package: antterm
+Version: $version
+Section: x11
+Priority: optional
+Architecture: $(dpkg --print-architecture)
+Maintainer: antSuite <antsuite@users.noreply.github.com>
+Homepage: https://antsuite.github.io/antterm/
+Depends: libc6 (>= 2.39), libgcc-s1, libgtk-4-1 (>= 4.12), libglib2.0-0t64, libpango-1.0-0, libgdk-pixbuf-2.0-0, libcairo2, libcairo-gobject2, libgraphene-1.0-0, curl
+Recommends: git
+Description: Terminal emulator with command cards and Git integration
+EOF
+    dpkg-deb --root-owner-group --build "$deb" "$out/$name.deb"
+  fi
+  echo "Listo: $out/$name.tar.gz"
 fi

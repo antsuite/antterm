@@ -24,6 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if let dir = smokeDirectory { SmokeTest(dir).run(); return }
         notifier.start()
+        let updates = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.checkUpdates(automatic: true)
+        }
+        RunLoop.main.add(updates, forMode: .common)
+        checkUpdates(automatic: true)
         startHistory()
         loadPinned()
         perform("new_window")
@@ -279,18 +284,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let w = current?.window { a.beginSheetModal(for: w) } else { a.runModal() }
     }
     private var checkingUpdates = false
-    private func checkUpdates() {
+    private func checkUpdates(automatic: Bool = false) {
+        if automatic && !config.updateCheck { return }
         guard !checkingUpdates else { return }
         checkingUpdates = true
         DispatchQueue.global(qos: .utility).async {
-            let result = Updates.check()
+            let result = Updates.check(automatic: automatic)
             DispatchQueue.main.async {
                 self.checkingUpdates = false
+                if automatic && (!self.config.updateCheck || result?.isEmpty != false) { return }
                 guard let version = result else { return self.alert("antTerm", tr("updates.error")) }
                 guard !version.isEmpty else { return self.alert("antTerm", tr("updates.latest")) }
                 let dialog = NSAlert()
                 dialog.messageText = tr("updates.new", ["version": version])
-                dialog.informativeText = tr("updates.detail")
+                let app = Bundle.main.bundleURL.resolvingSymlinksInPath()
+                let brew = ["/opt/homebrew", "/usr/local"].contains { prefix in
+                    let link = URL(fileURLWithPath: prefix + "/Caskroom/antterm/" + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + "/antTerm.app")
+                    return link.resolvingSymlinksInPath() == app
+                }
+                dialog.informativeText = brew ? tr("updates.detail") : tr("updates.direct")
                 dialog.addButton(withTitle: tr("updates.view"))
                 dialog.addButton(withTitle: tr("common.cancel"))
                 if dialog.runModal() == .alertFirstButtonReturn,

@@ -44,5 +44,5 @@ public enum CommandPalette {
 }
 
 public enum Updates {
-    public static func check() -> String? { string(ant_check_updates()) }
+    public static func check(automatic: Bool) -> String? { string(ant_check_updates(automatic)) }
 }

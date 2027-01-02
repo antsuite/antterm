@@ -26,8 +26,7 @@ def manifests(pages):
     for channel, (_, release) in candidates.items():
         tag = release["tag_name"]
         assets = {a["name"]: a for a in release["assets"]}
-        platforms = {}
-        for target, ext in TARGETS.items():
+        def package(target, ext):
             name = f"antTerm-{tag[1:]}-{target}.{ext}"
             asset = assets.get(name, {})
             url = f"{REPO}/releases/download/{tag}/{name}"
@@ -35,7 +34,14 @@ def manifests(pages):
             if (asset.get("state") != "uploaded" or asset.get("browser_download_url") != url
                     or not re.fullmatch("sha256:[0-9a-f]{64}", digest)):
                 raise ValueError(f"Paquete incompleto o sin verificar: {name}")
-            platforms[target] = {"url": url, "sha256": digest[7:]}
+            return {"url": url, "sha256": digest[7:]}
+
+        platforms = {target: package(target, ext) for target, ext in TARGETS.items()}
+        # Las primeras versiones solo ofrecen los archivos portables.
+        if any(name.endswith((".dmg", ".deb")) for name in assets):
+            for target in TARGETS:
+                ext = "dmg" if target.startswith("macos-") else "deb"
+                platforms[target]["installer"] = package(target, ext)
         result[channel] = {"version": tag[1:], "channel": channel,
                            "release_url": f"{REPO}/releases/tag/{tag}", "platforms": platforms}
     if not result:

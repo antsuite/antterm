@@ -79,3 +79,6 @@
 # keybind = cmd+ctrl+e=equalize_splits
 # keybind = cmd+k=unbind
 # keybind = cmd+alt+p=previous_command
+
+# Check GitHub Pages for new releases once a day.
+# update-check = false

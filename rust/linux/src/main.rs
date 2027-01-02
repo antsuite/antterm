@@ -79,7 +79,7 @@ impl App {
             }
             "show_history" => self.show_history(),
             "show_tasks" => self.show_tasks(),
-            "check_updates" => self.check_updates(),
+            "check_updates" => self.check_updates(false),
             "open_config" => self.open_config(),
             "reload_config" => self.reload(Config::load()),
             "tab_position" => self.set_bar("tab-position", arg),
@@ -294,19 +294,27 @@ impl App {
             self.alert(t!("app.config_errors"), &(e.into_iter().take(12).collect::<Vec<_>>().join("\n") + "\n\n" + t!("app.config_rest_applied")))
         }
     }
-    fn check_updates(self: &Rc<Self>) {
+    fn check_updates(self: &Rc<Self>, automatic: bool) {
+        if automatic && !self.config().update_check { return }
         if self.checking_updates.replace(true) { return }
         let app = self.clone();
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(antterm_core::updates::check).await.ok().flatten();
+            let result = gio::spawn_blocking(move || antterm_core::updates::check(automatic)).await.ok().flatten();
             app.checking_updates.set(false);
+            if automatic && (!app.config().update_check || result.as_deref().is_none_or(str::is_empty)) { return }
             let Some(w) = app.current() else { return };
             let Some(version) = result else { return app.alert("antTerm", t!("updates.error")) };
             if version.is_empty() { return app.alert("antTerm", t!("updates.latest")) }
             let url = format!("https://github.com/antsuite/antterm/releases/tag/v{version}");
             let title = t!("updates.new", version = version);
             let parent = w.win.clone();
-            ui::confirm(&w.win, &title, t!("updates.linux"), t!("updates.view"), move || {
+            let exe = std::env::current_exe().unwrap_or_default();
+            let detail = if exe.starts_with("/nix/store") {
+                t!("updates.nix")
+            } else if exe == std::path::Path::new("/usr/bin/antterm") && std::path::Path::new("/var/lib/dpkg/info/antterm.list").exists() {
+                t!("updates.deb")
+            } else { t!("updates.linux") };
+            ui::confirm(&w.win, &title, detail, t!("updates.view"), move || {
                 gtk::UriLauncher::new(&url).launch(Some(&parent), gio::Cancellable::NONE, |_| {})
             });
         });
@@ -447,6 +455,14 @@ fn main() -> glib::ExitCode {
         let saved = tabs::load(&tabs::state_path());
         a.stored.replace(saved.clone());
         a.parked.replace(saved);
+        if !testing {
+            let weak = Rc::downgrade(&a);
+            glib::timeout_add_seconds_local(3600, move || {
+                let Some(app) = weak.upgrade() else { return glib::ControlFlow::Break };
+                app.check_updates(true);
+                glib::ControlFlow::Continue
+            });
+        }
         let about = gio::SimpleAction::new("about", None);
         let me = Rc::downgrade(&a);
         about.connect_activate(move |_, _| {
@@ -470,6 +486,7 @@ fn main() -> glib::ExitCode {
             Ok(l) => drop(Window::new(&a, l)),
         }
         if first {
+            if smoke.is_none() { a.check_updates(true) }
             a.offer_session();
             a.warn_history();
             a.show_errors()

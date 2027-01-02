@@ -29,6 +29,20 @@ class DistributionTests(unittest.TestCase):
         self.assertIn('arm:   "' + 'a' * 64, cask(data))
         self.assertIn('intel: "' + 'b' * 64, cask(data))
 
+    def test_installers_are_a_complete_set(self):
+        build = release("0.4.0")
+        for asset in list(build["assets"]):
+            ext = "zip" if asset["name"].endswith(".zip") else "tar.gz"
+            new = "dmg" if ext == "zip" else "deb"
+            build["assets"].append(dict(asset, name=asset["name"].replace(ext, new),
+                                        browser_download_url=asset["browser_download_url"].replace(ext, new)))
+        channels = manifests([[build]])
+        self.assertTrue(channels["preview"]["platforms"]["linux-arm64"]["installer"]["url"].endswith(".deb"))
+        self.assertIn(".zip", cask(channels))
+        build["assets"].pop()
+        with self.assertRaises(ValueError):
+            manifests([[build]])
+
     def test_invalid_release_stops_publication(self):
         for change in [{"digest": None}, {"state": "new"}, {"browser_download_url": "https://example.org"}]:
             bad = release("0.4.0")

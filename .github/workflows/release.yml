@@ -94,6 +94,9 @@ jobs:
           mkdir prueba && tar -xzf dist/*.tar.gz -C prueba
           for i in prueba/antTerm-*/instalar.sh; do PREFIX=$PWD/prueba/destino "$i"; done
           prueba/destino/bin/antterm --version
+          sudo apt-get install -y --no-install-recommends ./dist/*.deb
+          /usr/bin/antterm --version
+          sudo apt-get remove -y antterm
       - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
@@ -120,7 +123,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ $(find . -name 'antTerm-*' | wc -l) == 4 ]]
+          for arch in arm64 x86_64; do
+            for suffix in macos-$arch.{zip,dmg} linux-$arch.{tar.gz,deb}; do
+              test -s "antTerm-${GITHUB_REF_NAME#v}-$suffix"
+            done
+          done
           sha256sum antTerm-* | tee SUMAS-SHA256.txt
           gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
             --title "antTerm ${GITHUB_REF_NAME#v}" --notes-file ../.github/notas-release.md

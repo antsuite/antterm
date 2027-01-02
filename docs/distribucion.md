@@ -32,13 +32,24 @@ gh api --paginate --slurp repos/antsuite/antterm/releases |
 
 ## Homebrew
 
-Ejecuta `Tools/prepare-tap.sh` con GitHub CLI y Ruby disponibles. Prepara
-`build/homebrew-tap/` para el repositorio independiente `antsuite/homebrew-tap`.
-El script solo prepara archivos locales. Incluye el cask, el generador y el
-flujo que consulta las releases cada seis horas o al ejecutarlo manualmente.
-El flujo utiliza el token del propio tap. Si cambia el generador, vuelve a
-copiarlo al tap. El primer lanzamiento estable pasa a ser el canal del cask.
+El tap se publica en `Casks/antterm.rb` de este repositorio. Las instrucciones
+de instalación están en el README. El flujo Actualizar antTerm compara el cask
+con las versiones publicadas cada seis horas y tras el flujo Versión. Se puede
+ejecutar a mano. Solo confirma cambios si cambia el cask. Sigue las versiones
+preliminares hasta que exista una estable.
 
-El cask selecciona el ZIP según el procesador. Requiere macOS 14 o posterior.
-La instalación con Homebrew conserva las comprobaciones de seguridad de macOS.
-La versión 0.3.0 aún no está notarizada.
+`Tools/prepare-tap.sh` sigue disponible para crear un tap independiente en el futuro.
+No hace falta ejecutarlo para actualizar el tap actual.
+
+## Instaladores
+
+`Tools/paquete.sh` genera ZIP y DMG en macOS. En Linux genera TAR.GZ y, si
+está disponible dpkg-deb, un DEB. En ambos casos se guarda el resultado en
+`dist/` salvo que se indique otro directorio con `ANT_OUT`. El flujo de
+publicación requiere los ocho archivos, dos por plataforma y arquitectura.
+
+Abre el DMG y arrastra antTerm a Aplicaciones. En Debian 13 o Ubuntu 24.04,
+instala el DEB descargado con `sudo apt install ./antTerm-0.4.0-linux-x86_64.deb`
+(cambia x86_64 por arm64 cuando corresponda). Este paquete no añade un
+repositorio APT. Para actualizarlo, instala el nuevo archivo del mismo modo.
+Evita mantener otra copia en ~/.local/bin, que puede tener prioridad en el PATH.

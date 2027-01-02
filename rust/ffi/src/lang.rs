@@ -31,6 +31,6 @@ pub unsafe extern "C" fn ant_palette(p: *const u8, n: usize, pinned: bool) -> An
 }
 
 #[no_mangle]
-pub extern "C" fn ant_check_updates() -> AntBuf {
-    antterm_core::updates::check().into()
+pub extern "C" fn ant_check_updates(automatic: bool) -> AntBuf {
+    antterm_core::updates::check(automatic).into()
 }

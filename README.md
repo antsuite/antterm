@@ -38,6 +38,8 @@ Choose **Check for Updates…** (`check_updates`) from the application menu or c
 
 [Distribution, channels and Homebrew setup (Spanish)](docs/distribucion.md).
 
+Set `update-check = true` to check on startup and while running, at most once every 24 hours. This is off by default. Background network failures are silent. The app never installs updates or restarts sessions.
+
 ## Build and run
 
 Requirements: macOS 14 or later, a Mac with Metal, the Command Line Tools with Swift 6 (Xcode isn’t needed), and Rust with Cargo (tested with 1.90). The engine’s only external dependency on Mac is the `libc` crate; if you don’t have it yet, download it once:
@@ -366,7 +368,7 @@ Ghostty is much more mature, complete, and tested. antTerm doesn’t have:
 - `sudo` and `ssh` integration, or moving the prompt cursor with a click. When the width changes, a long prompt can leave remnants;
 - collapsing cards or saving them on close;
 - its own terminfo (it uses `TERM=xterm-256color`), a drop-down quick terminal, an inspector, AppleScript, secure keyboard entry, or reviving programs from a previous session;
-- a theme catalog (there are only three), background blur, automatic updates, or notarization;
+- a theme catalog (there are only three), background blur, automatic installation of updates, or notarization;
 - a Windows version.
 
 Also:
@@ -506,7 +508,7 @@ An M3 Pro, the same input, and the same measuring program against the current en
 2. Push the tag, with the same number:
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
 GitHub runs the tests, builds for Mac and Linux on Intel and ARM, and publishes a preview version with [these notes](.github/notas-release.md). If something fails, nothing is published. To rehearse without publishing, run the “Versión” workflow by hand from Actions.

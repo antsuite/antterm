@@ -17,6 +17,15 @@
     if (!release) { label.textContent = text.none; return; }
     const date = new Date(release.published_at).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
     label.textContent = `${release.tag_name.replace(/^v/, '')}${release.prerelease ? text.preview : ''} · ${date}`;
+    // Los instaladores se incorporaron después de los ZIP y TAR.GZ.
+    const installers = [...document.querySelectorAll('[data-installer]')];
+    const files = installers.map(a => release.assets.find(f => f.name.endsWith(a.dataset.installer)));
+    if (files.every(Boolean)) {
+      installers.forEach((a, i) => {
+        a.href = files[i].browser_download_url;
+        a.parentElement.hidden = false;
+      });
+    }
     for (const a of links) {
       const file = release.assets.find(f => f.name.endsWith(a.dataset.archivo));
       if (!file) continue;

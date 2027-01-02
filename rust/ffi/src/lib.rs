@@ -637,7 +637,7 @@ fn write_config(c: &Config) -> AntBuf {
     for v in [c.cursor_style as usize, c.scrollback_lines, c.window_cols, c.window_rows, c.tab_history_days, c.tab_history_size, c.command_notifications_after] {
         w.int(v)
     }
-    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards, c.tab_history, c.command_notifications, c.program_notifications] {
+    for v in [c.cursor_blink, c.copy_on_select, c.confirm_close, c.paste_protection, c.bold_is_bright, c.git_pull_requests, c.command_cards, c.update_check, c.tab_history, c.command_notifications, c.program_notifications] {
         w.bool(v)
     }
     w.str(&c.option_as_alt);

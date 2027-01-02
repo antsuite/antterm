@@ -77,3 +77,6 @@
 # keybind = ctrl+alt+e=equalize_splits
 # keybind = ctrl+shift+k=unbind
 # keybind = ctrl+alt+p=previous_command
+
+# Buscar nuevas versiones en GitHub Pages una vez al día.
+# update-check = false

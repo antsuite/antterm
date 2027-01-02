@@ -1,4 +1,4 @@
-//! Consulta manual. Solo acepta un número de versión, nunca código ni URL remotos.
+//! Consulta manual o automática. Solo acepta un número de versión, nunca código ni URL remotos.
 use std::process::Command;
 
 fn version(s: &str) -> Option<[u32; 3]> {
@@ -24,7 +24,17 @@ fn compare(current: &str, body: &[u8]) -> Option<String> {
 }
 
 /// Bloqueante. None indica un error, una cadena vacía indica que está al día.
-pub fn check() -> Option<String> {
+pub fn check(automatic: bool) -> Option<String> {
+    if automatic {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs();
+        let path = crate::tabs::state_path().with_file_name("update-check");
+        if !reserve(&path, now) {
+            return None;
+        }
+    }
     let output = Command::new(option_env!("ANTTERM_CURL").unwrap_or("/usr/bin/curl"))
         .args([
             "--disable",
@@ -44,9 +54,61 @@ pub fn check() -> Option<String> {
     compare(crate::VERSION, &output.stdout)
 }
 
+// Serializa las consultas de procesos que arrancan a la vez. El bloqueo
+// se libera al cerrar el descriptor, incluso si el proceso se interrumpe.
+fn reserve(path: &std::path::Path, now: u64) -> bool {
+    use std::io::{Read, Seek, Write};
+    use std::os::unix::fs::OpenOptionsExt;
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    if std::fs::create_dir_all(parent).is_err() {
+        return false;
+    }
+    let Ok(mut f) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+    else {
+        return false;
+    };
+    if f.try_lock().is_err() {
+        return false;
+    }
+    let mut s = String::new();
+    if (&mut f).take(32).read_to_string(&mut s).is_err() {
+        return false;
+    }
+    if let Ok(last) = s.trim().parse::<u64>() {
+        if last <= now && now - last < 86400 {
+            return false;
+        }
+    }
+    f.rewind()
+        .and_then(|_| f.set_len(0))
+        .and_then(|_| write!(f, "{now}"))
+        .is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn daily_check_is_optional_and_persistent() {
+        assert!(!crate::Config::default().update_check);
+        assert!(crate::Config::parse("update-check = true").update_check);
+        let path = std::env::temp_dir().join(format!("antterm-check-{}", std::process::id()));
+        assert!(reserve(&path, 100));
+        assert!(!reserve(&path, 86499));
+        assert!(reserve(&path, 86500));
+        assert!(reserve(&path, 50));
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn numeric_order_and_invalid_responses() {
