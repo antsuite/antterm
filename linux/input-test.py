@@ -144,7 +144,10 @@ def tabs():
     enter("tty > pal0"); check("Esc devuelve el foco sin ejecutar nada", lambda: read("pal0") == read("p2"))
     combo("ctrl+shift", "p"); say("pestana"); key("-k", "Down"); shot("paleta"); key("-k", "Return")
     enter("tty > pal1"); check("la paleta cambia de pestaña", lambda: read("pal1") == read("p1"))
-    click(1129, 23); time.sleep(0.4); click(1040, 72); time.sleep(0.4); say("next_tab"); shot("paleta-menu"); key("-k", "Return")
+    # Deja que GTK cierre la paleta anterior y transfiera el foco tras activar el menú.
+    time.sleep(0.4)
+    click(1129, 23); time.sleep(0.6); click(1040, 72); time.sleep(0.8)
+    say("next_tab"); shot("paleta-menu"); key("-k", "Return")
     enter("tty > pal2"); check("la paleta reconoce el nombre de la acción", lambda: read("pal2") == read("p2"))
     click(80, 73, 2); time.sleep(0.3); shot("q-renombrar"); say("servidor"); key("-k", "Return"); time.sleep(0.3)
     enter("tty > p3"); check("doble clic renombra y el foco vuelve a su terminal", lambda: read("p3") == read("p1"))
