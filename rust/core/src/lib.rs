@@ -16,6 +16,7 @@ pub mod notify;
 pub mod palette;
 mod parser;
 pub mod places;
+pub mod search;
 pub mod selection;
 pub mod session;
 pub mod shell;

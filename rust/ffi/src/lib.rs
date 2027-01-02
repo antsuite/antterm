@@ -741,3 +741,18 @@ pub extern "C" fn ant_luminance(c: u32) -> f64 {
 pub extern "C" fn ant_version() -> AntBuf {
     VERSION.as_bytes().to_vec().into()
 }
+
+/// El vector se queda en el motor. La interfaz solo necesita el contador y la coincidencia activa.
+#[no_mangle]
+pub unsafe extern "C" fn ant_term_find_match(t: &mut Terminal, p: *const u8, n: usize, direction: i32) -> AntBuf {
+    let result = t.find_match(&text(p, n), direction);
+    let mut w = Writer::default();
+    w.int(result.count);
+    w.int(result.number);
+    w.opt(result.current, |w, m| {
+        for v in [m.start.line, m.start.col, m.end.line, m.end.col] {
+            w.int(v)
+        }
+    });
+    w.0.into()
+}

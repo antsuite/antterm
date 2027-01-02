@@ -486,3 +486,26 @@ fn velocidad() {
         println!("{name}: {:.0} MB/s ({:.1} ms)", s.len() as f64 / 1e6 / best, best * 1e3);
     }
 }
+
+/// Mide solo el paso entre resultados en el motor, sin repintado ni coste del PTY.
+#[test]
+#[ignore]
+fn cached_navigation() {
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    let mut t = Terminal::new(100, 30, 100_000);
+    t.feed(&b"ERROR en la salida del comando\r\n".repeat(100_000));
+    assert_eq!(t.find_match("ERROR", 0).count, 100_000);
+    let mut samples = [0.0; 9];
+    for sample in &mut samples {
+        let start = Instant::now();
+        for _ in 0..100_000 {
+            black_box(t.find_match(black_box("ERROR"), -1));
+        }
+        *sample = start.elapsed().as_nanos() as f64 / 100_000.0;
+        assert_eq!(t.find_match("ERROR", 0).number, 1);
+    }
+    samples.sort_by(f64::total_cmp);
+    println!("100 000 coincidencias: {:.1} ns por paso (mediana)", samples[4]);
+}

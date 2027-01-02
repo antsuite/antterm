@@ -362,6 +362,18 @@ private func hist(_ t: Terminal) -> [String] {
         let t = term(5, 2, "uno\r\ndos"); t.selection = t.wordSelection(at: GridPoint(line: 0, col: 0))
         t.feed("\r\ntres"); #expect(t.selectedText == "uno")
     }
+    @Test func searchNavigation() {
+        let t = term(10, 3, "año\r\naño")
+        #expect(t.findMatch("AÑO").number == 1)
+        let older = t.findMatch("AÑO", direction: -1)
+        #expect(older.number == 2 && older.current?.start.line == 0)
+        t.feed("\r\naño")
+        let updated = t.findMatch("AÑO")
+        #expect(updated.count == 3 && updated.current == older.current)
+        #expect(t.findMatch("AÑO", direction: 1).number == 2)
+        #expect(t.findMatch("").current == nil)
+        #expect(t.findMatch("AÑO").number == 1)
+    }
     @Test func searching() {
         let t = term(5, 2, "xxAñoxx\r\nb\r\naño")
         let m = t.search("año")

@@ -933,11 +933,20 @@ fn seleccion_omite_lo_oculto() {
     assert_eq!(t.selected_text().unwrap().trim_end(), "ls -l\ntotal 0")
 }
 #[test]
+fn busqueda_en_filas_cortas_del_historial() {
+    let mut t = term(80, 4, "<A>$ <B>seq\r\n<C:seq>137\r\n138\r\n139\r\n140\r\n141\r\n<D:0><A>$ <B>");
+    assert!(t.cards_active());
+    assert_eq!(t.line(1).unwrap().cells.len(), 3);
+    assert_eq!(t.find_match("137", 0).current.unwrap().start, GridPoint::new(1, 0));
+}
+#[test]
 fn busqueda_omite_prompts() {
     let mut t = term(30, 9, "<A>main\r\n$ <B>echo main\x1b[2;25Hmain\r\n<C:echo main>main\r\n<D:0><A>main\r\n$ <B>");
     let lines = |t: &Terminal| t.search("main").iter().map(|m| (m.start.line, m.start.col)).collect::<Vec<_>>();
     assert_eq!(lines(&t), [(1, 7), (2, 0), (3, 0)]);
+    assert_eq!(t.find_match("main", 0).count, 3);
     t.set_cards_visible(false);
+    assert_eq!(t.find_match("main", 0).count, 5);
     assert_eq!(lines(&t), [(0, 0), (1, 7), (1, 24), (2, 0), (3, 0)])
 }
 #[test]

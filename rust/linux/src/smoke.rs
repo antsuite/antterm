@@ -172,6 +172,12 @@ async fn terminal(t: &Test, cards: bool) {
     t.until("la búsqueda encuentra", || v.match_count() == 1).await;
     t.check("y enseña el resultado", v.session().with(|t| (0..t.rows()).any(|y| t.line(t.view_top() + y).is_some_and(|l| l.text() == "399999"))));
     t.shot("2-busqueda").await;
+    v.session().write(b"echo 399''999\r".to_vec());
+    t.until("buscador actualizado con salida nueva", || v.match_count() == 2).await;
+    t.app.perform("navigate_search:next");
+    t.check("avanza al resultado nuevo", v.session().with(|term| term.find_match("399999", 0).number == 1));
+    t.app.perform("navigate_search:previous");
+    t.check("vuelve al resultado anterior", v.session().with(|term| term.find_match("399999", 0).number == 2));
     v.end_search();
     partial(t, &v, cards).await;
     follow(t, &v, cards).await;

@@ -164,6 +164,7 @@ pub struct Terminal {
     /// `None` al final del todo.
     pub(crate) view: Option<Anchor>,
     pub selection: Option<Selection>,
+    pub(crate) search_cache: Option<crate::search::Cache>,
     sync_started: Option<Instant>,
     events: Vec<Event>,
     responses: Vec<u8>,
@@ -215,7 +216,7 @@ impl Terminal {
             cursor_shape: CursorShape::Block, cursor_blink: true, default_shape: CursorShape::Block, default_blink: true,
             base_colors: ColorScheme::default(), colors: ColorScheme::default(),
             kitty_stack: vec![0], other_kitty_stack: vec![0], links: vec![String::new()], link_index: HashMap::new(),
-            title_stack: Vec::new(), metrics: Metrics::default(), view: None, selection: None, sync_started: None, events: Vec::new(), responses: Vec::new(),
+            title_stack: Vec::new(), metrics: Metrics::default(), view: None, selection: None, search_cache: None, sync_started: None, events: Vec::new(), responses: Vec::new(),
             cell_pixels: (8, 16), state: ParserState::Ground, params: [0; 32], param_count: 0, param_is_sub: 0, prefix: 0,
             intermediate: 0, string: Vec::new(), string_overflow: false, string_dropped: false, utf8_need: 0, utf8_acc: 0, utf8_low: 0x80, utf8_high: 0xBF,
             widths: widths(), changes: 0,
@@ -883,6 +884,7 @@ impl Terminal {
             return;
         }
         self.selection = None;
+        self.search_cache = None;
         let mut points = self.card_points();
         // Con tarjetas, la posición de lectura sigue a su línea. Sin ellas se conserva la distancia al final, como siempre.
         let offset = self.view_offset();

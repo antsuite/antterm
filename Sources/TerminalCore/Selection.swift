@@ -37,3 +37,19 @@ public struct Selection: Equatable {
 }
 
 public struct SearchMatch: Equatable { public var start: GridPoint, end: GridPoint }
+
+public struct SearchStatus {
+    public let count: Int, number: Int
+    public let current: SearchMatch?
+}
+
+extension Terminal {
+    /// Cero actualiza, -1 retrocede y 1 avanza. La cadena vacía libera la caché.
+    public func findMatch(_ query: String, direction: Int = 0) -> SearchStatus {
+        var r = Reader(query.lend { ant_term_find_match(ptr, $0, $1, Int32(direction.signum())) })
+        let count = r.int(), number = r.int()
+        return SearchStatus(count: count, number: number, current: r.opt {
+            SearchMatch(start: GridPoint(line: $0.int(), col: $0.int()), end: GridPoint(line: $0.int(), col: $0.int()))
+        })
+    }
+}

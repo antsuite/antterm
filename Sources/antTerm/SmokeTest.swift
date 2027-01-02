@@ -695,6 +695,13 @@ final class SmokeTest {
         app.perform("start_search"); pump(0.1)
         (view.window?.firstResponder as? NSTextView)?.insertText("1234", replacementRange: NSRange(location: NSNotFound, length: 0)); pump(0.2)
         check("búsqueda encuentra 1234", view.session.withTerminal { t in (0..<t.rows).contains { Terminal.visible(t, $0).contains("1234") } })
+        let originalMatch = view.searchUI.current
+        view.session.write(Array("echo 12''34\r".utf8))
+        wait("el contador se actualiza con la salida") { view.searchUI.label?.stringValue == "2/2" }
+        app.perform("navigate_search:next")
+        check("avanza al resultado nuevo", view.searchUI.current != originalMatch && view.searchUI.label?.stringValue == "1/2")
+        app.perform("navigate_search:previous")
+        check("vuelve al resultado anterior", view.searchUI.current == originalMatch)
         view.endSearch(); app.perform("scroll_to_bottom")
 
         partialSteps()

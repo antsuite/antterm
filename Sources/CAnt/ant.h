@@ -63,6 +63,7 @@ AntSelection ant_term_logical_line(const AntTerminal *t, int64_t line, int64_t c
 bool ant_term_selected_columns(const AntTerminal *t, const AntSelection *s, int64_t line, size_t *from, size_t *to); // ambas incluidas
 void ant_term_select_all(AntTerminal *t);
 AntBuf ant_term_search(const AntTerminal *t, const uint8_t *_Nullable p, size_t n);
+AntBuf ant_term_find_match(AntTerminal *t, const uint8_t *_Nullable p, size_t n, int32_t direction);
 AntBuf ant_term_responses(AntTerminal *t);
 void ant_term_events(AntTerminal *t, void *ctx, AntOnEvent f);
 AntBuf ant_term_encode(const AntTerminal *t, const AntKey *k, const uint8_t *_Nullable text, size_t n);

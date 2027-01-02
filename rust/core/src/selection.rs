@@ -1,4 +1,4 @@
-use crate::cell::{widths, Line, EOL_MARK, SPACER, SPACER_HEAD};
+use crate::cell::{Line, EOL_MARK, SPACER, SPACER_HEAD};
 use crate::terminal::Terminal;
 
 /// Línea absoluta (estable aunque el historial avance) y columna.
@@ -53,9 +53,6 @@ pub struct SearchMatch {
 
 fn is_separator(c: char) -> bool {
     " \t\"'`()[]{}<>|│,;".contains(c)
-}
-fn lower(c: char) -> char {
-    c.to_lowercase().next().unwrap_or(c)
 }
 
 impl Terminal {
@@ -194,41 +191,5 @@ impl Terminal {
             a = next
         }
         None
-    }
-
-    /// Búsqueda sin distinguir mayúsculas en todo el historial, de arriba abajo.
-    pub fn search(&self, query: &str) -> Vec<SearchMatch> {
-        // Cada celda se compara por su primer escalar: las marcas combinantes no cuentan.
-        let q: Vec<char> = query.chars().filter(|c| widths()[*c as usize] > 0).map(lower).collect();
-        let mut out = Vec::new();
-        if q.is_empty() {
-            return out;
-        }
-        let mut n = self.first_abs();
-        let end = n + self.total_lines();
-        while n < end {
-            let Some((mut chars, _, last)) = self.logical_line(n) else { break };
-            if self.cards_active() {
-                let mut row = (usize::MAX, None);
-                chars.retain(|(_, p)| {
-                    if row.0 != p.line {
-                        row = (p.line, self.visible_columns(p.line))
-                    }
-                    row.1.is_some_and(|(a, b)| (a..b).contains(&p.col))
-                })
-            }
-            let hay: Vec<char> = chars.iter().map(|c| lower(c.0)).collect();
-            let mut i = 0;
-            while i + q.len() <= hay.len() {
-                if hay[i..i + q.len()] == q[..] {
-                    out.push(SearchMatch { start: chars[i].1, end: chars[i + q.len() - 1].1 });
-                    i += q.len()
-                } else {
-                    i += 1
-                }
-            }
-            n = last + 1
-        }
-        out
     }
 }

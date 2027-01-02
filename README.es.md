@@ -285,8 +285,11 @@ Session y Terminal son envoltorios de Swift; el PTY, los hilos y el estado viven
 | `Sources/TerminalCore` | El terminal, las sesiones y la configuración como tipos de Swift, y el árbol de divisiones; sin AppKit |
 | `Sources/GitKit` | Repositorio, PR y grafo como tipos de Swift; sin interfaz |
 | `Sources/antTerm` | Ventanas, vista, menús, panel Git (SwiftUI), atlas de glifos (CoreText), render (Metal) y prueba de humo |
+| `Sources/antTerm/TerminalView`, `rust/linux/src/view` | Entrada, ratón, portapapeles y búsqueda de cada panel en macOS y Linux |
 | `Tools` | Compilación, pruebas y tablas Unicode |
 | `Resources` | Icono (`antTerm.png` es el original), `Info.plist` y configuración de ejemplo en los dos idiomas |
+
+La búsqueda se comparte en [el motor](rust/core/src/search.rs). Cada panel guarda las coincidencias de su consulta activa. Con el historial intacto, avanzar o retroceder cambia solo el índice. Al ampliar una consulta con pocas coincidencias se vuelven a explorar las líneas lógicas candidatas, incluidos los saltos automáticos. La salida nueva, el cambio de visibilidad de las tarjetas y el redimensionado actualizan los resultados. La vista agrupa los cambios durante 150 ms para mantener la posición de lectura. Cerrar el buscador libera la caché.
 
 Cada panel tiene un hilo que lee el PTY y actualiza el estado; el hilo principal dibuja, como máximo, una vez por refresco de pantalla. Sin cambios no dibuja, salvo el parpadeo del cursor.
 
@@ -302,13 +305,13 @@ GitHub Actions ejecuta la [CI](.github/workflows/ci.yml) en cada pull request y 
 Tools/test.sh
 ```
 
-Primero pasa las 338 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 99 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
+Primero pasa las 342 pruebas del motor en Rust que corresponden a macOS, tarjetas incluidas, y después 100 en Swift, que lo recorren entero a través de los envoltorios: secuencias VT, Unicode, historial, entrada, configuración, divisiones, entrada aleatoria y Git (repositorios temporales con remotos en disco). Dieciséis de las de Swift ejecutan procesos en PTY reales, entre ellos zsh, vim, Neovim, less, top y curses. La de Neovim se omite si no está en `/opt/homebrew/bin`; la de curses necesita `python3`.
 
 ```bash
 build/antTerm.app/Contents/MacOS/antTerm --smoke-test /tmp/ant-humo
 ```
 
-La prueba de humo abre la app real durante unos segundos y hace 586 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
+La prueba de humo abre la app real durante unos segundos y hace 589 comprobaciones con eventos de teclado y ratón: comandos, tarjetas, Ctrl+C, copiar/pegar, búsqueda, vim, redimensionado, divisiones, pestañas, histórico, avisos (sin enviarlos), tareas del proyecto y panel Git. La parte de PR usa un `gh` simulado; no se ha creado ninguna PR real. Guarda capturas del render y usa un portapapeles privado. Los eventos son sintéticos: no sustituye a usarla a mano, sobre todo con IME, varios monitores o pantalla completa.
 
 Con `ANTTERM_LANGUAGE=en` hace otro recorrido, más corto: abre menús, pestañas, histórico, tareas y panel Git, y falla si encuentra un texto en español o una clave sin traducir. Los textos de SwiftUI no se pueden leer desde dentro, así que hay que mirar sus capturas.
 
@@ -326,6 +329,12 @@ python3 Tools/bench.py --compare build/bench/before.json
 ```
 
 La suite optimizada mide la entrada de texto ASCII y ANSI con Unicode, la búsqueda en 10.000 y 100.000 líneas, el reajuste de 100 a 60 columnas y la disposición de 10 tarjetas (1.000 operaciones por muestra). Excluye la preparación de datos, el PTY y el dibujo en pantalla. Tras un calentamiento toma nueve muestras y muestra la mediana y la desviación absoluta mediana (MAD) por operación. Un cambio positivo indica más tiempo. Repite en el mismo equipo, con poca carga y la misma configuración de energía. El informe registra la revisión y si había cambios locales. La comparación exige la misma suite, sistema, CPU y compilador.
+
+Para medir por separado la navegación entre 100.000 coincidencias ya calculadas, ejecuta esta prueba. Informa de la mediana por paso en el motor, sin contar el dibujo ni la comunicación con la interfaz.
+
+```bash
+cargo test --locked --release --manifest-path rust/Cargo.toml -p antterm-core cached_navigation -- --ignored --nocapture
+```
 
 Última medición de referencia (M3 Pro): `seq 1 400000` en 0,5 s. Preparar un fotograma de 100×60 con 10 tarjetas cuesta 0,026 ms de CPU con líneas cortas, como las de `seq`, y de 0,045 a 0,050 ms con líneas largas, como las de `ls -l`. No se ha comparado con Ghostty.
 
