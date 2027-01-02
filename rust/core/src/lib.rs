@@ -25,6 +25,7 @@ pub mod split;
 pub mod tabs;
 pub mod tasks;
 pub mod terminal;
+pub mod updates;
 mod unicode_tables;
 
 #[cfg(test)]

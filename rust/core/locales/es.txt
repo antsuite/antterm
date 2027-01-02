@@ -350,6 +350,13 @@ cli.needs_folder = {option} necesita una carpeta
 cli.unknown_option = opción desconocida: {option}
 cli.help_linux = antTerm, terminal para desarrollo.\n\nUso: antterm [opciones] [-e comando [argumentos…]]\n  -d, --working-directory CARPETA  Carpeta inicial\n  -e COMANDO…                      Ejecuta un comando en lugar del shell\n      --smoke-test CARPETA         Prueba automática de la interfaz; guarda capturas\n      --version                    Muestra la versión\n  -h, --help                       Muestra esta ayuda\n\nConfiguración: ~/.config/antterm/config (o la variable ANTTERM_CONFIG)
 
+menu.updates = Buscar actualizaciones…
+updates.latest = Tienes la última versión disponible de antTerm.
+updates.error = No se pudo consultar la versión. Comprueba la conexión y que curl esté disponible.
+updates.new = antTerm {version} está disponible.
+updates.detail = Si usas un gestor de paquetes, actualiza desde allí. Con Homebrew, usa brew upgrade --cask antterm.
+updates.linux = Usa el mismo gestor de paquetes con el que instalaste antTerm o descarga la versión para tu equipo.
+updates.view = Ver versión
 menu.about = Acerca de antTerm
 menu.open_config = Abrir configuración…
 menu.reload_config = Recargar configuración

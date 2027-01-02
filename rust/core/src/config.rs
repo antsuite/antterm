@@ -150,7 +150,7 @@ const ACTIONS: &str = " new_window new_tab close_surface close_window close_tab 
 new_split goto_split resize_split equalize_splits toggle_split_zoom copy_to_clipboard paste_from_clipboard \
 select_all increase_font_size decrease_font_size reset_font_size clear_screen reset scroll_to_top \
 scroll_to_bottom scroll_page_up scroll_page_down start_search navigate_search toggle_fullscreen \
-toggle_git_panel rename_tab toggle_tab_pin tab_color tab_position tab_groups new_tab_group ungroup_tab toggle_tab_group reopen_tab reopen_session show_history show_tasks command_palette open_workspace save_workspace previous_command next_command previous_error next_error open_config reload_config text quit unbind ";
+toggle_git_panel rename_tab toggle_tab_pin tab_color tab_position tab_groups new_tab_group ungroup_tab toggle_tab_group reopen_tab reopen_session show_history show_tasks command_palette open_workspace save_workspace previous_command next_command previous_error next_error check_updates open_config reload_config text quit unbind ";
 
 #[cfg(target_os = "macos")]
 const KEYS: &str = r"cmd+n=new_window|cmd+t=new_tab|cmd+w=close_surface|cmd+alt+w=close_tab|cmd+shift+w=close_window|cmd+q=quit

@@ -350,6 +350,13 @@ cli.needs_folder = {option} needs a folder
 cli.unknown_option = unknown option: {option}
 cli.help_linux = antTerm, a terminal for development.\n\nUsage: antterm [options] [-e command [arguments…]]\n  -d, --working-directory FOLDER  Starting folder\n  -e COMMAND…                     Run a command instead of the shell\n      --smoke-test FOLDER         Automatic interface test; saves screenshots\n      --version                   Show the version\n  -h, --help                      Show this help\n\nConfiguration: ~/.config/antterm/config (or the ANTTERM_CONFIG variable)
 
+menu.updates = Check for Updates…
+updates.latest = You have the latest available version of antTerm.
+updates.error = Could not check for updates. Check your connection and make sure curl is available.
+updates.new = antTerm {version} is available.
+updates.detail = If you use a package manager, update through it. For Homebrew, run brew upgrade --cask antterm.
+updates.linux = Use the package manager you installed antTerm with or download the release for your system.
+updates.view = View release
 menu.about = About antTerm
 menu.open_config = Open configuration…
 menu.reload_config = Reload configuration

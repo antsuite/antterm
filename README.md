@@ -19,6 +19,12 @@ What follows describes the macOS app; [antTerm on Linux](#antterm-on-linux) cove
 - **Engine in Rust:** the emulator, PTY, configuration, and Git are written once for both systems. In our measurements it was generally as fast as the previous Swift engine or faster.
 - **macOS interface in Swift:** direct access to AppKit, Metal, and CoreText, with dead keys/IME and menus without layers in between.
 
+## Check for updates (in development)
+
+Choose **Check for Updates…** (`check_updates`) from the application menu or command palette. This manual check uses curl to read the preview channel on GitHub Pages. It sends neither your history nor the installed version. You can open the release page without closing your session. On Linux this check requires curl.
+
+[Distribution, channels and Homebrew setup (Spanish)](docs/distribucion.md).
+
 ## Build and run
 
 Requirements: macOS 14 or later, a Mac with Metal, the Command Line Tools with Swift 6 (Xcode isn’t needed), and Rust with Cargo (tested with 1.90). The engine’s only external dependency on Mac is the `libc` crate; if you don’t have it yet, download it once:
@@ -346,8 +352,8 @@ Ghostty is much more mature, complete, and tested. antTerm doesn’t have:
 - images (Kitty, Sixel, iTerm2);
 - `sudo` and `ssh` integration, or moving the prompt cursor with a click. When the width changes, a long prompt can leave remnants;
 - collapsing cards or saving them on close;
-- its own terminfo (it uses `TERM=xterm-256color`), a drop-down quick terminal, a command palette, an inspector, AppleScript, secure keyboard entry, or reviving programs from a previous session;
-- a theme catalog (there are only three), background blur, updates, or notarization;
+- its own terminfo (it uses `TERM=xterm-256color`), a drop-down quick terminal, an inspector, AppleScript, secure keyboard entry, or reviving programs from a previous session;
+- a theme catalog (there are only three), background blur, automatic updates, or notarization;
 - a Windows version.
 
 Also:

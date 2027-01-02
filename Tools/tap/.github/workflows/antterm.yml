@@ -1,0 +1,29 @@
+name: Actualizar antTerm
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: antterm
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Actualizar el cask desde las versiones públicas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp repos/antsuite/antterm/releases > "$RUNNER_TEMP/releases.json"
+          python3 distribution.py --cask Casks/antterm.rb < "$RUNNER_TEMP/releases.json"
+          ruby -c Casks/antterm.rb
+          if ! git diff --quiet -- Casks/antterm.rb; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add Casks/antterm.rb
+            git commit -m 'chore: actualizar antTerm'
+            git push
+          fi

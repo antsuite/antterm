@@ -29,3 +29,8 @@ pub unsafe extern "C" fn ant_palette(p: *const u8, n: usize, pinned: bool) -> An
     });
     w.0.into()
 }
+
+#[no_mangle]
+pub extern "C" fn ant_check_updates() -> AntBuf {
+    antterm_core::updates::check().into()
+}

@@ -504,6 +504,7 @@ pub fn main_menu(c: &Config) -> gio::Menu {
     tabs.append_submenu(Some(t!("menu.tab_bar")), &place);
     m.insert_section(1, None, &tabs);
     let end = gio::Menu::new();
+    end.append(Some(t!("menu.updates")), Some("app.do::check_updates"));
     end.append(Some(t!("menu.about")), Some("app.about"));
     let quit = gio::MenuItem::new(Some(t!("app.quit")), None);
     quit.set_action_and_target_value(Some("app.do"), Some(&"quit".to_variant()));

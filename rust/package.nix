@@ -4,10 +4,12 @@
 , pkg-config
 , wrapGAppsHook4
 , gtk4
+, curl
 , gitMinimal
 }:
 
 rustPlatform.buildRustPackage {
+  ANTTERM_CURL = "${curl}/bin/curl";
   pname = "antterm";
   version = (lib.importTOML ./Cargo.toml).workspace.package.version;
 

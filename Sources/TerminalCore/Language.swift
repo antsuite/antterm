@@ -42,3 +42,7 @@ public enum CommandPalette {
         return r.list { ($0.str(), $0.str()) }
     }
 }
+
+public enum Updates {
+    public static func check() -> String? { string(ant_check_updates()) }
+}

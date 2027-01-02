@@ -3,7 +3,12 @@ name: Página
 on:
   push:
     branches: [master]
-    paths: ['web/**', '.github/workflows/pagina.yml']
+    paths: ['web/**', 'Tools/distribution.py', '.github/workflows/pagina.yml']
+  workflow_run:
+    workflows: [Versión]
+    types: [completed]
+  release:
+    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,6 +18,7 @@ concurrency:
   group: pagina
 jobs:
   publicar:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     name: Publicar
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -21,6 +27,15 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: master
+          persist-credentials: false
+      - name: Generar canales de actualización
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
+          python3 Tools/distribution.py --updates web/updates < "$RUNNER_TEMP/releases.json"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

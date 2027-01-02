@@ -88,6 +88,7 @@ pub fn commands(query: &str, pinned: bool) -> Vec<(&'static str, &'static str)> 
         ("scroll_page_up", t!("menu.page_up")),
         ("scroll_page_down", t!("menu.page_down")),
         ("toggle_fullscreen", t!("menu.full_screen")),
+        ("check_updates", t!("menu.updates")),
         ("open_config", t!("menu.open_config")),
         ("reload_config", t!("menu.reload_config")),
         ("clear_screen", t!("menu.clear")),

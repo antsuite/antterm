@@ -19,6 +19,12 @@ Lo que sigue describe la app de macOS; [antTerm en Linux](#antterm-en-linux) rec
 - **Motor en Rust:** emulador, PTY, configuración y Git se escriben una sola vez para los dos sistemas. En las mediciones fue, en general, tan rápido o más que el motor anterior en Swift.
 - **Interfaz de macOS en Swift:** acceso directo a AppKit, Metal y CoreText, con teclas muertas/IME y menús sin capas intermedias.
 
+## Buscar actualizaciones (en desarrollo)
+
+En el menú de antTerm o en la paleta, elige **Buscar actualizaciones…** (`check_updates`). La consulta manual usa curl y GitHub Pages para comprobar el canal preliminar. No envía el historial ni la versión instalada. Puedes abrir la página de la nueva versión sin cerrar la sesión. En Linux se necesita curl para esta consulta.
+
+[Distribución, canales y preparación de Homebrew](docs/distribucion.md).
+
 ## Compilar y ejecutar
 
 Requisitos: macOS 14 o posterior, un Mac con Metal y las Command Line Tools con Swift 6 (no hace falta Xcode) y Rust con Cargo (probado con 1.90). La única dependencia externa del motor en Mac es el crate `libc`; si no lo tienes ya, descárgalo una vez:
@@ -346,8 +352,8 @@ Ghostty es mucho más maduro, completo y probado. antTerm no tiene:
 - imágenes (Kitty, Sixel, iTerm2);
 - integración con `sudo` y `ssh`, ni mover el cursor del prompt con un clic. Al cambiar el ancho, un prompt largo puede dejar restos;
 - plegar tarjetas ni guardarlas al cerrar;
-- terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, paleta de comandos, inspector, AppleScript, entrada segura de teclado ni revivir los programas de una sesión anterior;
-- catálogo de temas (solo hay tres), desenfoque de fondo, actualizaciones ni notarización;
+- terminfo propio (usa `TERM=xterm-256color`), terminal rápida desplegable, inspector, AppleScript, entrada segura de teclado ni revivir los programas de una sesión anterior;
+- catálogo de temas (solo hay tres), desenfoque de fondo, actualizaciones automáticas ni notarización;
 - versión para Windows.
 
 Además:

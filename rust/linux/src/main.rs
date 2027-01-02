@@ -36,6 +36,7 @@ pub struct App {
     /// Fijadas sin ventana: al arrancar, todas; después, las de ventanas cerradas.
     pub parked: RefCell<Vec<SavedTab>>,
     stored: RefCell<Vec<SavedTab>>,
+    checking_updates: Cell<bool>,
     warned: Cell<bool>,
     pub recorder: Rc<Recorder>,
     pub notifier: Notifier,
@@ -78,6 +79,7 @@ impl App {
             }
             "show_history" => self.show_history(),
             "show_tasks" => self.show_tasks(),
+            "check_updates" => self.check_updates(),
             "open_config" => self.open_config(),
             "reload_config" => self.reload(Config::load()),
             "tab_position" => self.set_bar("tab-position", arg),
@@ -292,6 +294,23 @@ impl App {
             self.alert(t!("app.config_errors"), &(e.into_iter().take(12).collect::<Vec<_>>().join("\n") + "\n\n" + t!("app.config_rest_applied")))
         }
     }
+    fn check_updates(self: &Rc<Self>) {
+        if self.checking_updates.replace(true) { return }
+        let app = self.clone();
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(antterm_core::updates::check).await.ok().flatten();
+            app.checking_updates.set(false);
+            let Some(w) = app.current() else { return };
+            let Some(version) = result else { return app.alert("antTerm", t!("updates.error")) };
+            if version.is_empty() { return app.alert("antTerm", t!("updates.latest")) }
+            let url = format!("https://github.com/antsuite/antterm/releases/tag/v{version}");
+            let title = t!("updates.new", version = version);
+            let parent = w.win.clone();
+            ui::confirm(&w.win, &title, t!("updates.linux"), t!("updates.view"), move || {
+                gtk::UriLauncher::new(&url).launch(Some(&parent), gio::Cancellable::NONE, |_| {})
+            });
+        });
+    }
     fn open_config(self: &Rc<Self>) {
         let path = Config::default_path();
         if !path.exists() {
@@ -372,7 +391,7 @@ fn main() -> glib::ExitCode {
         flags |= gio::ApplicationFlags::NON_UNIQUE
     }
     let gtk = gtk::Application::new(Some("dev.antterm.app"), flags);
-    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), notifier: Notifier::default(), history: RefCell::default(), tasks: RefCell::default(), recent_tasks: RefCell::default(), last_session: RefCell::default(), find_place: RefCell::new(std::sync::Arc::new(|d| git::head::place(d.as_ref()))) });
+    let app = Rc::new(App { gtk: gtk.clone(), config: RefCell::default(), windows: RefCell::default(), parked: RefCell::default(), stored: RefCell::default(), checking_updates: Cell::default(), warned: Cell::default(), recorder: Rc::new(Recorder::new()), notifier: Notifier::default(), history: RefCell::default(), tasks: RefCell::default(), recent_tasks: RefCell::default(), last_session: RefCell::default(), find_place: RefCell::new(std::sync::Arc::new(|d| git::head::place(d.as_ref()))) });
 
     let (a, testing) = (app.clone(), smoke.is_some());
     gtk.connect_startup(move |g| {

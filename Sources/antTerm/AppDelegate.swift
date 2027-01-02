@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// El histórico o las tareas, si tienen el teclado.
     private var front: NSWindowController? { [history, tasks].first { isKey($0) } ?? nil }
     /// Lo que no actúa sobre un terminal concreto.
-    private static let general: Set = ["new_window", "open_workspace", "new_tab", "reopen_tab", "reopen_session", "show_history", "quit", "open_config", "reload_config"]
+    private static let general: Set = ["new_window", "open_workspace", "new_tab", "reopen_tab", "reopen_session", "show_history", "quit", "check_updates", "open_config", "reload_config"]
 
     let notifier = Notifier()
 
@@ -219,6 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "show_tasks": showTasks(from: c)
         case "reopen_session": reopen(remaining, in: c)
         case "quit": NSApp.terminate(nil)
+        case "check_updates": checkUpdates()
         case "open_config": openConfig()
         case "reload_config": reload()
         case let a where a.hasPrefix("tab_position:"): setBar("tab-position", String(a.dropFirst(13)))
@@ -276,6 +277,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         a.messageText = tr("app.config_errors")
         a.informativeText = problems.prefix(12).joined(separator: "\n") + "\n\n" + tr("app.config_rest_applied")
         if let w = current?.window { a.beginSheetModal(for: w) } else { a.runModal() }
+    }
+    private var checkingUpdates = false
+    private func checkUpdates() {
+        guard !checkingUpdates else { return }
+        checkingUpdates = true
+        DispatchQueue.global(qos: .utility).async {
+            let result = Updates.check()
+            DispatchQueue.main.async {
+                self.checkingUpdates = false
+                guard let version = result else { return self.alert("antTerm", tr("updates.error")) }
+                guard !version.isEmpty else { return self.alert("antTerm", tr("updates.latest")) }
+                let dialog = NSAlert()
+                dialog.messageText = tr("updates.new", ["version": version])
+                dialog.informativeText = tr("updates.detail")
+                dialog.addButton(withTitle: tr("updates.view"))
+                dialog.addButton(withTitle: tr("common.cancel"))
+                if dialog.runModal() == .alertFirstButtonReturn,
+                   let url = URL(string: "https://github.com/antsuite/antterm/releases/tag/v\(version)") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        }
     }
     private func openConfig() {
         let path = Config.defaultPath, fm = FileManager.default
@@ -349,7 +372,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         func add(_ m: NSMenu) { let i = NSMenuItem(title: m.title, action: nil, keyEquivalent: ""); i.submenu = m; main.addItem(i) }
         let app = Self.menu("antTerm", [(tr("menu.open_config"), "open_config"), (tr("menu.reload_config"), "reload_config"), nil], c)
         app.insertItem(NSMenuItem(title: tr("menu.about"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""), at: 0)
-        app.insertItem(.separator(), at: 1)
+        app.insertItem(Self.item(tr("menu.updates"), "check_updates", c), at: 1)
+        app.insertItem(.separator(), at: 2)
         app.addItem(NSMenuItem(title: tr("menu.hide"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
         app.addItem(.separator()); app.addItem(Self.item(tr("menu.quit"), "quit", c))
         add(app)
